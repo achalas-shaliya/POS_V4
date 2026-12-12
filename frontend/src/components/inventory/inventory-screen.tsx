@@ -194,6 +194,8 @@ export function InventoryScreen() {
   const [itemTiers,              setItemTiers]              = useState<import("@/lib/api").PriceTierRecord[]>([]);
   const [loadingTiers,           setLoadingTiers]           = useState(false);
   const [restocking,  setRestocking]  = useState(false);
+  const [newRestockItemOpen, setNewRestockItemOpen] = useState(false);
+  const [newRestockItemError, setNewRestockItemError] = useState<string | null>(null);
   let lineCounter = 0;
 
   const deferredSearch = useDeferredValue(search);
@@ -568,6 +570,58 @@ export function InventoryScreen() {
   };
 
   const removeLine = (id: string) => setBulkLines((prev) => prev.filter((l) => l.id !== id));
+
+  const openNewRestockItem = () => {
+    setNewRestockItemError(null);
+    setCreateItemForm({
+      ...EMPTY_CREATE_ITEM_FORM,
+      sku: addItemSearch.trim(),
+      categoryId: categories[0]?.id ?? "",
+    });
+    setNewRestockItemOpen(true);
+  };
+
+  const createRestockItem = async () => {
+    const barcode = createItemForm.sku.trim();
+    const existing = items.find((item) => item.sku.toLowerCase() === barcode.toLowerCase());
+    if (existing) {
+      setAddItemId(existing.id);
+      setAddItemSearch(`${existing.name} (${existing.sku})`);
+      setNewRestockItemOpen(false);
+      setNewRestockItemError(null);
+      setMessage(`Existing item found: ${existing.name} (${existing.sku}).`);
+      return;
+    }
+    if (!barcode || !createItemForm.name.trim() || !createItemForm.categoryId) {
+      setNewRestockItemError("Barcode/SKU, item name, and category are required.");
+      return;
+    }
+    setCreatingItem(true);
+    setNewRestockItemError(null);
+    try {
+      const created = await api.createItem({
+        sku: barcode,
+        name: createItemForm.name.trim(),
+        description: createItemForm.description.trim() || undefined,
+        type: createItemForm.type,
+        unit: createItemForm.unit,
+        costPrice: Number(createItemForm.costPrice) || 0,
+        sellingPrice: Number(createItemForm.sellingPrice) || 0,
+        discountPrice: Number(createItemForm.discountPrice) || 0,
+        categoryId: createItemForm.categoryId,
+        brandId: createItemForm.brandId || undefined,
+      });
+      setItems((current) => [created, ...current]);
+      setAddItemId(created.id);
+      setAddItemSearch(`${created.name} (${created.sku})`);
+      setNewRestockItemOpen(false);
+      setMessage(`New item ${created.name} created and selected for restocking.`);
+    } catch (err) {
+      setNewRestockItemError(err instanceof Error ? err.message : "Failed to create item");
+    } finally {
+      setCreatingItem(false);
+    }
+  };
 
   const handleBulkSubmit = async () => {
     if (bulkLines.length === 0) { setError("Add at least one item to the batch."); return; }
@@ -1682,8 +1736,11 @@ export function InventoryScreen() {
                         })}
                       </ul>
                     ) : (
-                      <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm text-muted shadow-lg">
-                        No items match &ldquo;{addItemSearch}&rdquo;
+                      <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white p-2 shadow-lg">
+                        <p className="px-2 py-1 text-sm text-muted">No items match &ldquo;{addItemSearch}&rdquo;</p>
+                        <button type="button" onMouseDown={openNewRestockItem} className="mt-1 w-full rounded-lg bg-brand px-3 py-2 text-sm font-semibold text-white">
+                          + Add a new item
+                        </button>
                       </div>
                     );
                   })()}
@@ -1847,6 +1904,54 @@ export function InventoryScreen() {
               </div>
             </div>
 
+          </div>
+        </div>
+      )}
+
+      {newRestockItemOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink/40 p-4">
+          <div className="w-full max-w-lg rounded-[24px] border border-line bg-white p-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Restock item</p>
+                <h3 className="mt-1 text-xl font-bold">Add new item</h3>
+              </div>
+              <button type="button" onClick={() => setNewRestockItemOpen(false)} className="h-8 w-8 rounded-lg border border-line text-muted">×</button>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-medium text-muted sm:col-span-2">Barcode / SKU
+                <input value={createItemForm.sku} onChange={(e) => setCreateItemForm((current) => ({ ...current, sku: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+              </label>
+              <label className="text-xs font-medium text-muted sm:col-span-2">Item name
+                <input value={createItemForm.name} onChange={(e) => setCreateItemForm((current) => ({ ...current, name: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+              </label>
+              <label className="text-xs font-medium text-muted">Category
+                <select value={createItemForm.categoryId} onChange={(e) => setCreateItemForm((current) => ({ ...current, categoryId: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none">
+                  <option value="">Select category…</option>
+                  {categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-medium text-muted">Brand
+                <select value={createItemForm.brandId} onChange={(e) => setCreateItemForm((current) => ({ ...current, brandId: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none">
+                  <option value="">No brand</option>
+                  {brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}
+                </select>
+              </label>
+              <label className="text-xs font-medium text-muted">Cost price
+                <input type="number" min="0" step="0.01" value={createItemForm.costPrice} onChange={(e) => setCreateItemForm((current) => ({ ...current, costPrice: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+              </label>
+              <label className="text-xs font-medium text-muted">Selling price
+                <input type="number" min="0" step="0.01" value={createItemForm.sellingPrice} onChange={(e) => setCreateItemForm((current) => ({ ...current, sellingPrice: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+              </label>
+              <label className="text-xs font-medium text-muted sm:col-span-2">Description
+                <input value={createItemForm.description} onChange={(e) => setCreateItemForm((current) => ({ ...current, description: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+              </label>
+            </div>
+            {newRestockItemError && <p className="mt-3 text-sm font-medium text-rose-600">{newRestockItemError}</p>}
+            <div className="mt-5 flex justify-end gap-2">
+              <button type="button" onClick={() => setNewRestockItemOpen(false)} className="rounded-xl border border-line px-4 py-2 text-sm font-semibold">Cancel</button>
+              <button type="button" onClick={createRestockItem} disabled={creatingItem} className="btn-primary disabled:opacity-60">{creatingItem ? "Checking…" : "Check & add item"}</button>
+            </div>
           </div>
         </div>
       )}

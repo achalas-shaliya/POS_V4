@@ -31,6 +31,10 @@ export const recordRepairPaymentSchema = z.object({
 // ---------------------------------------------------------------------------
 // Settle a repair job: pay remaining balance and mark DELIVERED atomically
 // ---------------------------------------------------------------------------
+export const voidPaymentSchema = z.object({
+  reason: z.string().min(1).max(255),
+});
+
 export const settleRepairSchema = z.object({
   payments: z.array(paymentLegSchema).min(1, 'At least one payment leg required'),
   note:     z.string().max(255).optional(),
@@ -63,6 +67,7 @@ export const paymentRepairIdParamSchema = z.object({
 export type RecordSalePaymentInput   = z.infer<typeof recordSalePaymentSchema>;
 export type RecordRepairPaymentInput = z.infer<typeof recordRepairPaymentSchema>;
 export type SettleRepairInput        = z.infer<typeof settleRepairSchema>;
+export type VoidPaymentInput          = z.infer<typeof voidPaymentSchema>;
 export type ListPaymentsInput        = z.infer<typeof listPaymentsSchema>;
 
 export type PaymentLegInput = z.infer<typeof paymentLegSchema>;

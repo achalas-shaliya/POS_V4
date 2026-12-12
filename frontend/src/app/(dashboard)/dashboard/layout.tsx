@@ -26,6 +26,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -84,7 +85,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen w-full flex-col md:grid md:h-screen md:grid-cols-[250px_1fr] md:gap-4 md:overflow-hidden md:px-6 md:py-4">
+    <div className={`flex min-h-screen w-full flex-col md:grid md:h-screen md:gap-4 md:overflow-hidden md:px-6 md:py-4 ${sidebarCollapsed ? "md:grid-cols-[72px_1fr]" : "md:grid-cols-[250px_1fr]"}`}>
       {/* ── Mobile backdrop ── */}
       {sidebarOpen && (
         <div
@@ -95,9 +96,25 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
       {/* ── Sidebar ── */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col rounded-r-2xl border-r border-line bg-surface-elevated p-5 shadow-xl transition-transform duration-200 md:static md:flex md:h-full md:w-auto md:translate-x-0 md:overflow-y-auto md:rounded-2xl md:border md:shadow-sm md:p-5 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col rounded-r-2xl border-r border-line bg-surface-elevated p-5 shadow-xl transition-[width,transform] duration-200 md:static md:flex md:h-full md:w-full md:translate-x-0 md:overflow-y-auto md:rounded-2xl md:border md:shadow-sm ${sidebarCollapsed ? "md:p-3" : "md:p-5"} ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
-        {sidebarContent}
+        {sidebarCollapsed ? (
+          <div className="flex h-full flex-col items-center">
+            <button type="button" onClick={() => setSidebarCollapsed(false)} className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold" aria-label="Expand dashboard sidebar" title="Expand sidebar">›</button>
+            <nav className="space-y-1">
+              {visibleNav.map((item) => (
+                <Link key={item.href} href={item.href} title={item.label} className={`flex h-9 w-9 items-center justify-center rounded-lg text-xs font-bold ${pathname === item.href ? "bg-brand/10 text-brand" : "text-muted hover:bg-brand/10 hover:text-brand"}`}>
+                  {item.label.slice(0, 1)}
+                </Link>
+              ))}
+            </nav>
+          </div>
+        ) : (
+          <>
+            <button type="button" onClick={() => setSidebarCollapsed(true)} className="absolute right-3 top-3 hidden h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold md:flex" aria-label="Collapse dashboard sidebar" title="Collapse sidebar">‹</button>
+            {sidebarContent}
+          </>
+        )}
       </aside>
 
       {/* ── Main ── */}

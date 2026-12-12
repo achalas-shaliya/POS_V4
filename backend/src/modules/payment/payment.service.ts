@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError, notFound } from '../../shared/middleware/errorHandler';
-import { SaleStatus, RepairStatus } from '../../generated/prisma/enums';
+import { SaleStatus, RepairStatus, PaymentStatus, RegisterStatus, CashMovementType } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './payment.repository';
 import { notifyRepairJobChanged } from '../../shared/realtime/repairRealtime';
@@ -10,6 +10,7 @@ import type {
   SettleRepairInput,
   ListPaymentsInput,
   PaymentLegInput,
+  VoidPaymentInput,
 } from './payment.schema';
 
 // ---------------------------------------------------------------------------
@@ -284,7 +285,9 @@ export const getRepairPaymentSummary = async (repairJobId: string) => {
   if (!job) throw notFound('Repair job');
 
   const transactions = await repo.listTransactionsByRepair(repairJobId);
-  const totalPaid    = transactions.reduce((s, t) => s + Number(t.totalAmount), 0);
+  const totalPaid = transactions
+    .filter((transaction) => transaction.status === PaymentStatus.ACTIVE)
+    .reduce((sum, transaction) => sum + Number(transaction.totalAmount), 0);
   const totalCost    = Number(job.totalCost);
 
   return {
@@ -296,6 +299,91 @@ export const getRepairPaymentSummary = async (repairJobId: string) => {
     balance:    parseFloat(Math.max(0, totalCost - totalPaid).toFixed(2)),
     transactions,
   };
+};
+
+// ===========================================================================
+// Repair payment void / reversal
+// ===========================================================================
+
+export const voidRepairPayment = async (
+  transactionId: string,
+  input: VoidPaymentInput,
+  userId: string,
+) => {
+  const transaction = await prisma.paymentTransaction.findUnique({
+    where: { id: transactionId },
+    include: { legs: true },
+  });
+  if (!transaction) throw notFound('Payment transaction');
+  if (transaction.status === PaymentStatus.VOIDED) {
+    throw new AppError('Payment transaction is already voided', 400);
+  }
+  if (transaction.entityType !== 'REPAIR' || !transaction.repairJobId) {
+    throw new AppError('Only repair payments can be voided here', 400);
+  }
+
+  const job = await prisma.repairJob.findUnique({ where: { id: transaction.repairJobId } });
+  if (!job) throw notFound('Repair job');
+
+  const netCash = transaction.legs
+    .filter((leg) => leg.method === 'CASH')
+    .reduce((sum, leg) => sum + Number(leg.amount) - Number(leg.change), 0);
+
+  const voided = await prisma.$transaction(async (tx) => {
+    const updated = await repo.voidTransactionInTx(tx, transactionId, userId, input.reason);
+
+    const newPaid = await repo.sumRepairPaymentsInTx(tx, transaction.repairJobId!);
+    await tx.repairJob.update({
+      where: { id: transaction.repairJobId! },
+      data: {
+        advancePaid: Math.max(0, newPaid),
+        ...(job.status === RepairStatus.DELIVERED
+          ? { status: RepairStatus.DONE, deliveredAt: null }
+          : {}),
+      },
+    });
+
+    if (job.status === RepairStatus.DELIVERED) {
+      await tx.repairStatusLog.create({
+        data: {
+          repairId: transaction.repairJobId!,
+          changedById: userId,
+          fromStatus: RepairStatus.DELIVERED,
+          toStatus: RepairStatus.DONE,
+          note: `Payment voided: ${input.reason}`,
+        },
+      });
+    }
+
+    if (netCash > 0) {
+      const register = await tx.cashRegister.findFirst({
+        where: { status: RegisterStatus.OPEN, openedById: transaction.createdById },
+      });
+      if (register) {
+        await tx.cashMovement.create({
+          data: {
+            registerId: register.id,
+            createdById: userId,
+            type: CashMovementType.CASH_OUT,
+            amount: netCash,
+            note: `Repair payment voided: ${transaction.txNo}. ${input.reason}`,
+            referenceId: transaction.id,
+          },
+        });
+      }
+    }
+
+    return updated;
+  });
+
+  notifyRepairJobChanged({
+    repairId: transaction.repairJobId,
+    jobNo: job.jobNo,
+    outletId: job.outletId,
+    action: 'PAYMENT_VOIDED',
+  });
+
+  return voided;
 };
 
 // ===========================================================================

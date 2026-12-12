@@ -342,7 +342,7 @@ export function PosScreen() {
 
           {/* Scrollable product grid */}
           <div className="mt-5 xl:flex-1 xl:overflow-y-auto xl:pr-1">
-          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
             {filteredProducts.map((product) => (
               <button
                 key={product.id}
@@ -350,12 +350,10 @@ export function PosScreen() {
                 onClick={() => { void handleAddProduct(product); setCartOpen(true); }}
                 className="rounded-[24px] border border-line bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg active:scale-95"
               >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">{product.sku}</p>
-                    <h3 className="mt-2 text-base font-semibold leading-snug">{product.name}</h3>
-                  </div>
-                  <span className="shrink-0 rounded-full bg-surface px-2 py-1 text-xs font-semibold text-muted">
+                <div className="min-w-0">
+                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">{product.sku}</p>
+                  <h3 className="mt-2 min-h-10 text-base font-semibold leading-snug break-words">{product.name}</h3>
+                  <span className="mt-2 inline-block rounded-full bg-surface px-2 py-1 text-xs font-semibold text-muted">
                     {product.category}
                   </span>
                 </div>

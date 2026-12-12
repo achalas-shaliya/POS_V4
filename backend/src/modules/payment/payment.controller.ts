@@ -5,10 +5,12 @@ import {
   recordSalePaymentSchema,
   recordRepairPaymentSchema,
   settleRepairSchema,
+  voidPaymentSchema,
   listPaymentsSchema,
   type RecordSalePaymentInput,
   type RecordRepairPaymentInput,
   type SettleRepairInput,
+  type VoidPaymentInput,
 } from './payment.schema';
 import type { AuthenticatedRequest } from '../../shared/types';
 
@@ -99,6 +101,22 @@ export const settleRepair = async (
       req.user!.id,
     );
     sendCreated(res, result, 'Repair settled and delivered');
+  } catch (err) { next(err); }
+};
+
+export const voidRepairPayment = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const input = voidPaymentSchema.parse(req.body);
+    const result = await svc.voidRepairPayment(
+      req.params.id as string,
+      input as VoidPaymentInput,
+      req.user!.id,
+    );
+    sendSuccess(res, result, 'Repair payment voided');
   } catch (err) { next(err); }
 };
 

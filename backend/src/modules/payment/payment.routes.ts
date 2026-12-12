@@ -10,6 +10,7 @@ import {
   recordRepairPaymentSchema,
   recordSalePaymentSchema,
   settleRepairSchema,
+  voidPaymentSchema,
 } from './payment.schema';
 import * as ctrl from './payment.controller';
 
@@ -22,6 +23,7 @@ router.use(authenticate);
 // ---------------------------------------------------------------------------
 router.get('/', authorize('payments:read'), validateRequest({ query: listPaymentsSchema }), ctrl.listTransactions);
 router.get('/:id', authorize('payments:read'), validateRequest({ params: paymentIdParamSchema }), ctrl.getTransactionById);
+router.post('/:id/void', authorize('sales:manage'), validateRequest({ params: paymentIdParamSchema, body: voidPaymentSchema }), ctrl.voidRepairPayment);
 
 // ---------------------------------------------------------------------------
 // Sale payments

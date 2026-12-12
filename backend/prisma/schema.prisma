@@ -46,7 +46,8 @@ model User {
   createdRepairs      RepairJob[]          @relation("RepairCreatedBy")
   repairStatusLogs    RepairStatusLog[]
   createdPriceTiers   ItemPriceTier[]
-  paymentTransactions PaymentTransaction[]
+  paymentTransactions       PaymentTransaction[] @relation("PaymentCreatedBy")
+  voidedPaymentTransactions PaymentTransaction[] @relation("PaymentVoidedBy")
   registersOpened     CashRegister[]       @relation("RegisterOpenedBy")
   registersClosed     CashRegister[]       @relation("RegisterClosedBy")
   cashMovements       CashMovement[]       @relation("MovementCreatedBy")
@@ -55,6 +56,7 @@ model User {
   transfersReceived   StockTransfer[]      @relation("TransferReceivedBy")
   returnsCreated      SaleReturn[]         @relation("ReturnCreatedBy")
   returnsProcessed    SaleReturn[]         @relation("ReturnProcessedBy")
+  auditLogs           AuditLog[]
 
   @@index([email])
   @@index([roleId])
@@ -598,11 +600,21 @@ enum PaymentEntityType {
   REPAIR
 }
 
+enum PaymentStatus {
+  ACTIVE
+  VOIDED
+}
+
 // Header — one record per payment event (checkout, advance, settlement)
 model PaymentTransaction {
   id          String            @id @default(uuid()) @db.VarChar(36)
   txNo        String            @unique @map("tx_no") @db.VarChar(30) // PAY-YYYYMMDD-XXXXXX
   entityType  PaymentEntityType @map("entity_type")
+  status      PaymentStatus     @default(ACTIVE)
+  voidedAt    DateTime?         @map("voided_at")
+  voidReason  String?           @map("void_reason") @db.VarChar(255)
+  voidedById  String?           @map("voided_by_id") @db.VarChar(36)
+  voidedBy    User?             @relation("PaymentVoidedBy", fields: [voidedById], references: [id])
   totalAmount Decimal           @map("total_amount") @db.Decimal(12, 2) // Σ leg amounts
   totalChange Decimal           @default(0) @map("total_change") @db.Decimal(12, 2)
   note        String?           @db.VarChar(255)
@@ -617,7 +629,7 @@ model PaymentTransaction {
   legs PaymentLeg[]
 
   createdById String   @map("created_by_id") @db.VarChar(36)
-  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdBy   User     @relation("PaymentCreatedBy", fields: [createdById], references: [id])
   createdAt   DateTime @default(now()) @map("created_at")
 
   @@index([entityType])
@@ -643,6 +655,33 @@ model PaymentLeg {
 
   @@index([transactionId])
   @@map("payment_legs")
+}
+
+// =============================================================================
+// MODULE: Audit Trail
+// =============================================================================
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.VarChar(36)
+  userId     String   @map("user_id") @db.VarChar(36)
+  user       User     @relation(fields: [userId], references: [id])
+  action     String   @db.VarChar(100)
+  entityType String   @map("entity_type") @db.VarChar(50)
+  entityId   String?  @map("entity_id") @db.VarChar(36)
+  method     String   @db.VarChar(10)
+  path       String   @db.VarChar(255)
+  statusCode Int      @map("status_code")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  userAgent  String?  @map("user_agent") @db.VarChar(255)
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([userId])
+  @@index([entityType])
+  @@index([entityId])
+  @@index([createdAt])
+  @@index([action])
+  @@map("audit_logs")
 }
 
 // =============================================================================

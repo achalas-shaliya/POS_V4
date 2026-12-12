@@ -20,6 +20,8 @@ import returnsRouter from './modules/returns/returns.routes';
 import reportsRouter from './modules/reports/reports.routes';
 import cashDrawerRouter from './modules/cash-drawer/cash-drawer.routes';
 import notificationsRouter from './modules/notifications/notifications.routes';
+import auditRouter from './modules/audit/audit.routes';
+import { auditMutation } from './shared/middleware/auditMutation';
 import { registerSwagger } from './docs/swagger';
 import { initRepairRealtime, shutdownRepairRealtime } from './shared/realtime/repairRealtime';
 
@@ -76,6 +78,7 @@ app.use(
 // ---------------------------------------------------------------------------
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(auditMutation);
 
 // ---------------------------------------------------------------------------
 // Request logging
@@ -118,6 +121,7 @@ app.use('/api/v1/returns',    returnsRouter);
 app.use('/api/v1/reports',    reportsRouter);
 app.use('/api/v1/cash-drawer', cashDrawerRouter);
 app.use('/api/v1/notifications', notificationsRouter);
+app.use('/api/v1/audit', auditRouter);
 
 app.get('/api/v1', (_req, res) => {
   res.json({ message: 'POS API v1' });

@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import type { Prisma } from '../../generated/prisma/client';
-import { PaymentEntityType } from '../../generated/prisma/enums';
+import { PaymentEntityType, PaymentStatus } from '../../generated/prisma/enums';
 import type { ListPaymentsInput } from './payment.schema';
 
 type Tx = Prisma.TransactionClient;
@@ -10,6 +10,7 @@ type Tx = Prisma.TransactionClient;
 // ---------------------------------------------------------------------------
 const TX_INCLUDE = {
   legs: true,
+  voidedBy: { select: { id: true, fullName: true } },
   createdBy: { select: { id: true, fullName: true } },
 } satisfies Prisma.PaymentTransactionInclude;
 
@@ -25,7 +26,7 @@ export const findTransactionByTxNo = (txNo: string) =>
 
 export const listTransactionsBySale = (saleId: string) =>
   prisma.paymentTransaction.findMany({
-    where: { saleId },
+    where: { saleId, status: PaymentStatus.ACTIVE },
     include: TX_INCLUDE,
     orderBy: { createdAt: 'asc' },
   });
@@ -73,7 +74,7 @@ export const listTransactions = (
 /** Sum of all payment amounts collected for a sale */
 export const sumSalePayments = async (saleId: string): Promise<number> => {
   const agg = await prisma.paymentTransaction.aggregate({
-    where: { saleId },
+    where: { saleId, status: PaymentStatus.ACTIVE },
     _sum: { totalAmount: true },
   });
   return Number(agg._sum.totalAmount ?? 0);
@@ -82,11 +83,27 @@ export const sumSalePayments = async (saleId: string): Promise<number> => {
 /** Sum of all payment amounts collected for a repair job */
 export const sumRepairPayments = async (repairJobId: string): Promise<number> => {
   const agg = await prisma.paymentTransaction.aggregate({
-    where: { repairJobId },
+    where: { repairJobId, status: PaymentStatus.ACTIVE },
     _sum: { totalAmount: true },
   });
   return Number(agg._sum.totalAmount ?? 0);
 };
+
+export const voidTransactionInTx = (
+  tx: Tx,
+  id: string,
+  voidedById: string,
+  voidReason: string,
+) => tx.paymentTransaction.update({
+  where: { id },
+  data: {
+    status: PaymentStatus.VOIDED,
+    voidedAt: new Date(),
+    voidReason,
+    voidedById,
+  },
+  include: TX_INCLUDE,
+});
 
 // ---------------------------------------------------------------------------
 // Writes
@@ -133,7 +150,7 @@ export const sumRepairPaymentsInTx = async (
   repairJobId: string,
 ): Promise<number> => {
   const agg = await tx.paymentTransaction.aggregate({
-    where: { repairJobId },
+    where: { repairJobId, status: PaymentStatus.ACTIVE },
     _sum: { totalAmount: true },
   });
   return Number(agg._sum.totalAmount ?? 0);

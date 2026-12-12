@@ -76,6 +76,7 @@ export const receiptNoParamSchema = z.object({
 // List / filter
 // ---------------------------------------------------------------------------
 export const listSalesSchema = paginationSchema.extend({
+  search: z.string().optional(),
   outletId: z.string().uuid().optional(),
   cashierId: z.string().uuid().optional(),
   customerId: z.string().uuid().optional(),

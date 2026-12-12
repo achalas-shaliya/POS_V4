@@ -48,9 +48,16 @@ export const findSaleByReceiptNo = (receiptNo: string) =>
 export const listSales = (
   skip: number,
   take: number,
-  filters: Omit<ListSalesInput, 'page' | 'limit' | 'sortBy' | 'sortOrder' | 'search'>,
+  filters: Omit<ListSalesInput, 'page' | 'limit' | 'sortBy' | 'sortOrder'>,
 ) => {
   const where: Prisma.SaleWhereInput = {
+    ...(filters.search?.trim() && {
+      OR: [
+        { receiptNo: { contains: filters.search.trim() } },
+        { customer: { is: { OR: [{ name: { contains: filters.search.trim() } }, { phone: { contains: filters.search.trim() } }] } } },
+        { cashier: { is: { fullName: { contains: filters.search.trim() } } } },
+      ],
+    }),
     ...(filters.outletId && { outletId: filters.outletId }),
     ...(filters.cashierId && { cashierId: filters.cashierId }),
     ...(filters.customerId && { customerId: filters.customerId }),

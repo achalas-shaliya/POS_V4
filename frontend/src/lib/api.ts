@@ -211,12 +211,51 @@ export type SaleReceipt = {
   }>;
 };
 
+export type AuditLogRecord = {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  method: string;
+  path: string;
+  statusCode: number;
+  ipAddress: string | null;
+  userAgent: string | null;
+  metadata: Record<string, unknown> | null;
+  createdAt: string;
+  user: { id: string; fullName: string; email: string; role: { name: string } };
+};
+
+export type RepairPaymentSummary = {
+  repairJobId: string;
+  jobNo: string;
+  status: string;
+  totalCost: number | string;
+  totalPaid: number | string;
+  balance: number | string;
+  transactions: Array<{
+    id: string;
+    txNo: string;
+    status: "ACTIVE" | "VOIDED";
+    totalAmount: number | string;
+    totalChange: number | string;
+    note: string | null;
+    voidedAt: string | null;
+    voidReason: string | null;
+    createdAt: string;
+    createdBy: { id: string; fullName: string };
+    voidedBy?: { id: string; fullName: string } | null;
+    legs: Array<{ method: string; amount: number | string; change: number | string; reference: string | null }>;
+  }>;
+};
+
 export type RepairJobSummary = {
   id: string;
   jobNo: string;
   status: "PENDING" | "IN_PROGRESS" | "DONE" | "DELIVERED" | "CANCELLED";
   laborCost: number | string;
   totalCost?: number | string;
+  advancePaid?: number | string;
   createdAt: string;
   outlet?: { id: string; name: string };
   customer?: { id: string; name: string; phone?: string | null };
@@ -234,6 +273,14 @@ export type RepairJobDetail = RepairJobSummary & {
   diagnosis?: string | null;
   internalNote?: string | null;
   advancePaid?: number | string | null;
+  payments?: Array<{
+    id: string;
+    txNo: string;
+    totalAmount: number | string;
+    totalChange: number | string;
+    createdAt: string;
+    legs: Array<{ method: string; amount: number | string; change: number | string; reference?: string | null }>;
+  }>;
   parts: Array<{
     id: string;
     itemId: string;
@@ -663,6 +710,8 @@ export const api = {
   updateDevice: (id: string, payload: { label?: string; defaultOutletId?: string | null; isAllowed?: boolean; isActive?: boolean }) =>
     request<DeviceRecord>(`/auth/devices/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
 
+  listAuditLogs: (params?: { page?: number; limit?: number; search?: string; action?: string; entityType?: string; userId?: string }) =>
+    requestPaginated<AuditLogRecord>("/audit", { page: 1, limit: 50, ...params }),
   listUsers: (params?: { page?: number; limit?: number; search?: string }) =>
     requestPaginated<UserRecord>("/auth/users", { page: 1, limit: 100, ...params }),
 
@@ -818,7 +867,7 @@ export const api = {
   // ---------------------------------------------------------------------------
   getSaleByReceiptNo: (receiptNo: string) =>
     request<SaleReceipt>(`/sales/receipt/${encodeURIComponent(receiptNo)}`),
-  listSales: (params?: { page?: number; limit?: number; outletId?: string; status?: "COMPLETED" | "VOIDED"; fromDate?: string; toDate?: string }) =>
+  listSales: (params?: { page?: number; limit?: number; search?: string; outletId?: string; status?: "COMPLETED" | "VOIDED"; fromDate?: string; toDate?: string }) =>
     requestPaginated<SaleReceipt>("/sales", { page: 1, limit: 50, ...params }),
   getSaleById: (id: string) =>
     request<SaleReceipt>(`/sales/${id}`),
@@ -859,6 +908,9 @@ export const api = {
     status?: string;
   }) => requestPaginated<RepairJobSummary>("/repairs", { page: 1, limit: 100, ...params }),
   getRepairJob: (id: string) => request<RepairJobDetail>(`/repairs/${id}`),
+  getRepairPaymentSummary: (repairId: string) => request<RepairPaymentSummary>(`/payments/repairs/${repairId}/summary`),
+  voidRepairPayment: (paymentId: string, payload: { reason: string }) =>
+    request<unknown>(`/payments/${paymentId}/void`, { method: "POST", body: JSON.stringify(payload) }),
   createRepairJob: (payload: {
     outletId: string;
     customerId: string;

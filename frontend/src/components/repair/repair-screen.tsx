@@ -777,8 +777,8 @@ export function RepairScreen() {
 
                 <div className="mt-5 rounded-[24px] border border-line bg-surface p-4">
                   <p className="text-sm font-semibold">Add parts used</p>
-                  <div className="mt-3 flex flex-col gap-3 lg:flex-row lg:items-end">
-                    <div ref={partComboRef} className="relative flex-1">
+                  <div className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_100px_auto]">
+                    <div ref={partComboRef} className="relative min-w-0">
                       <span className="mb-1 block text-sm font-medium">Part</span>
                       <input
                         type="text"
@@ -829,11 +829,11 @@ export function RepairScreen() {
                         <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">No parts found</div>
                       )}
                     </div>
-                    <label className="block w-full lg:max-w-[120px]">
+                    <label className="block min-w-0">
                       <span className="mb-1 block text-sm font-medium">Qty</span>
                       <input value={partQuantity} onChange={(event) => setPartQuantity(event.target.value)} className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none" inputMode="numeric" />
                     </label>
-                    <button type="button" onClick={addPartToSelectedJob} className="btn-secondary h-11">Add to job</button>
+                    <button type="button" onClick={addPartToSelectedJob} className="btn-secondary h-11 whitespace-nowrap">Add to job</button>
                   </div>
                 </div>
 

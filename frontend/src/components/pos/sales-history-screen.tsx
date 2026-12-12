@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { api, type OutletRecord, type SaleReceipt } from "@/lib/api";
+import { api, type OutletRecord, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt } from "@/lib/api";
 import { ReceiptModal } from "./receipt-modal";
 
 // ---------------------------------------------------------------------------
@@ -30,6 +30,11 @@ export function SalesHistoryScreen() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [search, setSearch] = useState("");
+  const [billType, setBillType] = useState<"POS" | "REPAIR">("POS");
+  const [repairJobs, setRepairJobs] = useState<RepairJobSummary[]>([]);
+  const [selectedRepairId, setSelectedRepairId] = useState<string | null>(null);
+  const [repairSummary, setRepairSummary] = useState<RepairPaymentSummary | null>(null);
+  const [repairDetailLoading, setRepairDetailLoading] = useState(false);
   const [page, setPage] = useState(1);
   const LIMIT = 30;
 
@@ -55,6 +60,7 @@ export function SalesHistoryScreen() {
   // ---------------------------------------------------------------------------
   useEffect(() => {
     void api.listOutlets().then((data) => setOutlets(data));
+    void api.listRepairJobs({ page: 1, limit: 100 }).then((result) => setRepairJobs(result.data));
   }, []);
 
   const loadSales = useCallback(async () => {
@@ -64,6 +70,7 @@ export function SalesHistoryScreen() {
       const params: Parameters<typeof api.listSales>[0] = {
         page,
         limit: LIMIT,
+        ...(search.trim() && { search: search.trim() }),
         ...(outletId && { outletId }),
         ...(fromDate && { fromDate: new Date(fromDate).toISOString() }),
         ...(toDate && { toDate: new Date(`${toDate}T23:59:59`).toISOString() }),
@@ -76,11 +83,11 @@ export function SalesHistoryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [outletId, fromDate, toDate, page]);
+  }, [outletId, fromDate, toDate, search, page]);
 
   useEffect(() => { void loadSales(); }, [loadSales]);
 
-  // Filter sales by search term
+  // Filter the returned page defensively; the API also performs server-side partial matching.
   const filteredSales = sales.filter((sale) => {
     const searchLower = search.toLowerCase();
     return (
@@ -107,6 +114,39 @@ export function SalesHistoryScreen() {
     }
   };
 
+  const openRepairDetail = async (id: string) => {
+    setSelectedRepairId(id);
+    setSelectedId(null);
+    setRepairSummary(null);
+    setVoidReason("");
+    setVoidError(null);
+    setRepairDetailLoading(true);
+    try {
+      setRepairSummary(await api.getRepairPaymentSummary(id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load repair payments");
+    } finally {
+      setRepairDetailLoading(false);
+    }
+  };
+
+  const handleVoidRepairPayment = async (paymentId: string) => {
+    if (!selectedRepairId || !voidReason.trim()) return;
+    setVoiding(true);
+    setVoidError(null);
+    try {
+      await api.voidRepairPayment(paymentId, { reason: voidReason.trim() });
+      setRepairSummary(await api.getRepairPaymentSummary(selectedRepairId));
+      const result = await api.listRepairJobs({ page: 1, limit: 100 });
+      setRepairJobs(result.data);
+      setVoidReason("");
+    } catch (err) {
+      setVoidError(err instanceof Error ? err.message : "Failed to void repair payment");
+    } finally {
+      setVoiding(false);
+    }
+  };
+
   const handleVoid = async () => {
     if (!detail || !voidReason.trim()) return;
     setVoiding(true);
@@ -122,8 +162,8 @@ export function SalesHistoryScreen() {
     }
   };
 
-  const totalPages = Math.ceil(filteredSales.length / LIMIT);
-  const displaySales = filteredSales.slice((page - 1) * LIMIT, page * LIMIT);
+  const totalPages = Math.ceil(total / LIMIT);
+  const displaySales = filteredSales;
   const canManage = session?.user?.permissions?.includes("sales:manage") ?? false;
 
   // ---------------------------------------------------------------------------
@@ -138,6 +178,10 @@ export function SalesHistoryScreen() {
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Point of Sale</p>
             <h2 className="mt-0.5 text-lg font-bold">Sales History</h2>
+          </div>
+          <div className="flex rounded-xl border border-line bg-surface p-0.5">
+            <button type="button" onClick={() => setBillType("POS")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "POS" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>POS bills</button>
+            <button type="button" onClick={() => setBillType("REPAIR")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "REPAIR" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Repair bills</button>
           </div>
           <input
             type="text"
@@ -180,7 +224,44 @@ export function SalesHistoryScreen() {
 
         {/* Table */}
         <div className="card flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-          {loading ? (
+          {billType === "REPAIR" ? (
+            <div className="flex-1 overflow-x-auto overflow-y-auto">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 z-10">
+                  <tr className="border-b border-line bg-surface text-left text-xs uppercase tracking-[0.12em] text-muted">
+                    <th className="px-4 py-3">Repair bill</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Customer</th>
+                    <th className="px-4 py-3">Outlet</th>
+                    <th className="px-4 py-3 text-right">Paid</th>
+                    <th className="px-4 py-3">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {repairJobs
+                    .filter((job) => Number(job.advancePaid ?? 0) > 0)
+                    .filter((job) => {
+                      const term = search.trim().toLowerCase();
+                      return !term || `${job.jobNo} ${job.customer?.name ?? ""} ${job.customer?.phone ?? ""}`.toLowerCase().includes(term);
+                    })
+                    .map((job) => (
+                      <tr
+                        key={job.id}
+                        onClick={() => openRepairDetail(job.id)}
+                        className={`cursor-pointer transition hover:bg-surface ${selectedRepairId === job.id ? "bg-brand/5" : ""}`}
+                      >
+                        <td className="px-4 py-3 font-mono text-xs">{job.jobNo}</td>
+                        <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(job.createdAt)}</td>
+                        <td className="px-4 py-3">{job.customer?.name ?? "—"}</td>
+                        <td className="px-4 py-3">{job.outlet?.name ?? "—"}</td>
+                        <td className="px-4 py-3 text-right font-semibold">{money(Number(job.advancePaid ?? 0))}</td>
+                        <td className="px-4 py-3 text-xs font-semibold">{job.status}</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            </div>
+          ) : loading ? (
             <p className="p-6 text-sm text-muted">Loading sales…</p>
           ) : filteredSales.length === 0 ? (
             <p className="p-6 text-sm text-muted">
@@ -250,7 +331,77 @@ export function SalesHistoryScreen() {
 
       {/* ── Right: detail ── */}
       <aside>
-        {selectedId ? (
+        {billType === "REPAIR" ? (
+          <div className="card space-y-4 p-5">
+            {!selectedRepairId ? (
+              <p className="text-sm text-muted">Select a repair bill to view and void its payments.</p>
+            ) : repairDetailLoading ? (
+              <p className="text-sm text-muted">Loading repair payments…</p>
+            ) : repairSummary ? (
+              <>
+                <div>
+                  <p className="font-mono text-xs text-muted">{repairSummary.jobNo}</p>
+                  <h3 className="mt-1 text-lg font-bold">Repair bill</h3>
+                </div>
+                <div className="rounded-2xl border border-line bg-surface p-3 space-y-1 text-xs">
+                  <MetaRow label="Status" value={repairSummary.status} />
+                  <MetaRow label="Total" value={money(Number(repairSummary.totalCost))} />
+                  <MetaRow label="Paid" value={money(Number(repairSummary.totalPaid))} />
+                  <MetaRow label="Balance" value={money(Number(repairSummary.balance))} />
+                </div>
+                <div className="space-y-2">
+                  <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">Payments</p>
+                  {repairSummary.transactions.map((transaction) => (
+                    <div key={transaction.id} className={`rounded-xl border p-3 ${transaction.status === "VOIDED" ? "border-rose-200 bg-rose-50" : "border-line bg-surface"}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-mono text-xs font-semibold">{transaction.txNo}</p>
+                          <p className="mt-1 text-xs text-muted">{DATE_FMT(transaction.createdAt)} · {transaction.createdBy.fullName}</p>
+                        </div>
+                        <span className={`rounded-full px-2 py-1 text-xs font-semibold ${transaction.status === "VOIDED" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>{transaction.status}</span>
+                      </div>
+                      <div className="mt-2 flex items-end justify-between gap-3">
+                        <p className="text-sm font-bold">{money(Number(transaction.totalAmount))}</p>
+                        {transaction.status === "ACTIVE" && canManage && (
+                          <button
+                            type="button"
+                            onClick={() => setVoidReason("")}
+                            className="text-xs font-semibold text-rose-600"
+                          >
+                            Select to void
+                          </button>
+                        )}
+                      </div>
+                      {transaction.status === "ACTIVE" && canManage && (
+                        <div className="mt-3 space-y-2 border-t border-line pt-3">
+                          <input
+                            value={voidReason}
+                            onChange={(event) => setVoidReason(event.target.value)}
+                            placeholder="Void reason (required)"
+                            className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none"
+                          />
+                          {voidError && <p className="text-xs text-rose-600">{voidError}</p>}
+                          <button
+                            type="button"
+                            onClick={() => handleVoidRepairPayment(transaction.id)}
+                            disabled={voiding || !voidReason.trim()}
+                            className="w-full rounded-xl border border-rose-300 px-3 py-2 text-sm font-semibold text-rose-600 disabled:opacity-50"
+                          >
+                            {voiding ? "Voiding…" : "Void repair payment"}
+                          </button>
+                        </div>
+                      )}
+                      {transaction.status === "VOIDED" && transaction.voidReason && (
+                        <p className="mt-2 text-xs text-rose-700">Void reason: {transaction.voidReason}</p>
+                      )}
+                    </div>
+                  ))}
+                  {repairSummary.transactions.length === 0 && <p className="text-sm text-muted">No payment transactions.</p>}
+                </div>
+              </>
+            ) : null}
+          </div>
+        ) : selectedId ? (
           <div className="card space-y-4 p-5">
             {detailLoading ? (
               <p className="text-sm text-muted">Loading…</p>

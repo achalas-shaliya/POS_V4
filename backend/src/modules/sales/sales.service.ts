@@ -294,6 +294,7 @@ export const getSaleByReceiptNo = async (receiptNo: string) => {
 export const listSales = async (input: ListSalesInput) => {
   const { skip, take } = getPaginationArgs(input);
   const [data, total] = await repo.listSales(skip, take, {
+    search: input.search,
     outletId: input.outletId,
     cashierId: input.cashierId,
     customerId: input.customerId,

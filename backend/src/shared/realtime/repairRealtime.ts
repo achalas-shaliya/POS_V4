@@ -50,6 +50,7 @@ export const notifyRepairJobChanged = (payload: {
     | 'PART_ADDED'
     | 'PART_REMOVED'
     | 'PAYMENT_ADDED'
+    | 'PAYMENT_VOIDED'
     | 'SETTLED';
 }) => {
   if (!io) return;

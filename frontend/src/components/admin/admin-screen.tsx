@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { api, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord } from "@/lib/api";
+import { api, type AuditLogRecord, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord } from "@/lib/api";
 
 type UserForm = {
   fullName: string;
@@ -65,7 +65,10 @@ export function AdminScreen() {
     platform: "",
     defaultOutletId: "",
   });
-  const [activeTab, setActiveTab] = useState<"users" | "outlets" | "warehouses" | "devices" | "whatsapp">("users");
+  const [activeTab, setActiveTab] = useState<"users" | "outlets" | "warehouses" | "devices" | "whatsapp" | "activity">("users");
+  const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
+  const [auditSearch, setAuditSearch] = useState("");
+  const [auditLoading, setAuditLoading] = useState(false);
   const [notificationConfig, setNotificationConfig] = useState<NotificationConfig | null>(null);
   const [notificationForm, setNotificationForm] = useState({
     isEnabled: false,
@@ -107,6 +110,15 @@ export function AdminScreen() {
       roleId: current.roleId || rolesResponse[0]?.id || "",
     }));
   };
+
+  useEffect(() => {
+    if (activeTab !== "activity" || !sessionKey) return;
+    setAuditLoading(true);
+    void api.listAuditLogs({ page: 1, limit: 50, search: auditSearch.trim() || undefined })
+      .then((result) => setAuditLogs(result.data))
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load activity log"))
+      .finally(() => setAuditLoading(false));
+  }, [activeTab, auditSearch, sessionKey]);
 
   useEffect(() => {
     const bootstrap = async () => {
@@ -409,6 +421,15 @@ export function AdminScreen() {
             }`}
           >
             Device Management
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("activity")}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "activity" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
+            }`}
+          >
+            Activity
           </button>
           <button
             type="button"
@@ -823,6 +844,73 @@ export function AdminScreen() {
           <button type="button" onClick={saveNotificationConfig} className="btn-primary mt-5">
             Save WhatsApp settings
           </button>
+        </div>
+      )}
+
+      {activeTab === "activity" && (
+        <div className="space-y-4 xl:flex-1 xl:min-h-0">
+          <div className="flex flex-col gap-3 rounded-[24px] border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Audit trail</p>
+              <h3 className="mt-1 text-xl font-bold">User activity</h3>
+            </div>
+            <input
+              value={auditSearch}
+              onChange={(event) => setAuditSearch(event.target.value)}
+              placeholder="Search user, action, entity, or path…"
+              className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none sm:max-w-sm"
+            />
+          </div>
+          <div className="overflow-hidden rounded-[24px] border border-line bg-white xl:h-[calc(100%-92px)] xl:overflow-y-auto">
+            {auditLoading ? (
+              <p className="p-5 text-sm text-muted">Loading activity…</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-line text-sm">
+                  <thead className="sticky top-0 bg-surface text-left text-xs uppercase tracking-[0.12em] text-muted">
+                    <tr>
+                      <th className="px-4 py-3 font-medium">Time</th>
+                      <th className="px-4 py-3 font-medium">User</th>
+                      <th className="px-4 py-3 font-medium">Action</th>
+                      <th className="px-4 py-3 font-medium">Entity</th>
+                      <th className="px-4 py-3 font-medium">Status</th>
+                      <th className="px-4 py-3 font-medium">Source</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-line">
+                    {auditLogs.map((log) => (
+                      <tr key={log.id} className="align-top">
+                        <td className="whitespace-nowrap px-4 py-3 text-xs text-muted">
+                          {new Date(log.createdAt).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-semibold text-ink">{log.user.fullName}</p>
+                          <p className="text-xs text-muted">{log.user.role.name} · {log.ipAddress || "Unknown IP"}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-mono text-xs font-semibold">{log.action}</p>
+                          <p className="mt-1 max-w-[260px] truncate text-xs text-muted">{log.method} {log.path}</p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <p className="font-medium">{log.entityType}</p>
+                          {log.entityId && <p className="mt-1 max-w-[180px] truncate font-mono text-xs text-muted">{log.entityId}</p>}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">{log.statusCode}</span>
+                        </td>
+                        <td className="max-w-[220px] px-4 py-3">
+                          <p className="truncate text-xs text-muted" title={log.userAgent || "Unknown"}>{log.userAgent || "Unknown"}</p>
+                        </td>
+                      </tr>
+                    ))}
+                    {auditLogs.length === 0 && (
+                      <tr><td colSpan={6} className="px-4 py-8 text-center text-sm text-muted">No recorded activity found.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
