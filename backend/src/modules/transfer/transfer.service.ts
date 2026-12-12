@@ -146,10 +146,18 @@ export const receiveTransfer = async (
   const qtyMap = new Map(input.items.map((i) => [i.transferItemId, i.receivedQty]));
 
   // Validate all provided transferItemIds belong to this transfer
-  const validIds = new Set(transfer.items.map((i) => i.id));
+  const transferItemsById = new Map(transfer.items.map((item) => [item.id, item]));
   for (const itemId of qtyMap.keys()) {
-    if (!validIds.has(itemId)) {
+    const transferItem = transferItemsById.get(itemId);
+    if (!transferItem) {
       throw new AppError(`Transfer item ${itemId} does not belong to this transfer`, 400);
+    }
+    const receivedQty = qtyMap.get(itemId)!;
+    if (receivedQty > transferItem.quantity) {
+      throw new AppError(
+        `Received quantity for "${transferItem.item.name}" cannot exceed requested quantity (${transferItem.quantity})`,
+        400,
+      );
     }
   }
 

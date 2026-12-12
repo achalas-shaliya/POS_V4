@@ -117,10 +117,10 @@ export const createBrand = async (data: CreateBrandInput) => {
 // Warehouses
 // ---------------------------------------------------------------------------
 
-export const listWarehouses = () => repo.findAllWarehouses();
+export const listWarehouses = (includeInactive = false) => repo.findAllWarehouses(includeInactive);
 
 export const createWarehouse = async (data: CreateWarehouseInput) => {
-  const existing = await repo.findAllWarehouses().then((wh) =>
+  const existing = await repo.findAllWarehouses(true).then((wh) =>
     wh.find((w) => w.name.toLowerCase() === data.name.toLowerCase()),
   );
   if (existing) throw conflict(`Warehouse "${data.name}" already exists`);
@@ -143,14 +143,41 @@ export const getWarehouseStock = async (warehouseId: string, input: StockFilterI
 // Outlets
 // ---------------------------------------------------------------------------
 
-export const listOutlets = () => repo.findAllOutlets();
+export const listOutlets = (includeInactive = false) => repo.findAllOutlets(includeInactive);
+
+export const updateWarehouse = async (id: string, data: { name?: string; address?: string | null }) => {
+  const warehouse = await repo.findWarehouseById(id);
+  if (!warehouse) throw notFound('Warehouse');
+  if (data.name) {
+    const existing = await repo.findAllWarehouses(true).then((wh) =>
+      wh.find((w) => w.id !== id && w.name.toLowerCase() === data.name!.toLowerCase()),
+    );
+    if (existing) throw conflict(`Warehouse "${data.name}" already exists`);
+  }
+  return repo.updateWarehouse(id, data);
+};
+
+export const deactivateWarehouse = async (id: string) => {
+  const warehouse = await repo.findWarehouseById(id);
+  if (!warehouse) throw notFound('Warehouse');
+  if (!warehouse.isActive) return warehouse;
+  return repo.deactivateWarehouse(id);
+};
 
 export const createOutlet = async (data: CreateOutletInput) => {
-  const existing = await repo.findAllOutlets().then((ots) =>
+  const existing = await repo.findAllOutlets(true).then((ots) =>
     ots.find((o) => o.name.toLowerCase() === data.name.toLowerCase()),
   );
   if (existing) throw conflict(`Outlet "${data.name}" already exists`);
   return repo.createOutlet(data);
+};
+
+export const deactivateOutlet = async (id: string) => {
+  const outlet = await repo.findOutletById(id);
+  if (!outlet) throw notFound('Outlet');
+  if (!outlet.isActive) return outlet;
+  const [, updated] = await repo.deactivateOutlet(id);
+  return updated;
 };
 
 export const getOutletStock = async (outletId: string, input: StockFilterInput) => {

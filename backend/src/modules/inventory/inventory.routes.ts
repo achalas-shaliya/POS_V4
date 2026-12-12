@@ -8,6 +8,7 @@ import {
   createCategorySchema,
   createBrandSchema,
   createWarehouseSchema,
+  updateWarehouseSchema,
   createOutletSchema,
   purchaseStockSchema,
   transferStockSchema,
@@ -49,6 +50,8 @@ router.post('/brands', authorize('inventory:create'), validateRequest({ body: cr
 // ---------------------------------------------------------------------------
 router.get('/warehouses', authorize('inventory:read'), ctrl.listWarehouses);
 router.post('/warehouses', authorize('inventory:manage'), validateRequest({ body: createWarehouseSchema }), ctrl.createWarehouse);
+router.patch('/warehouses/:id', authorize('inventory:manage'), validateRequest({ body: updateWarehouseSchema }), ctrl.updateWarehouse);
+router.delete('/warehouses/:id', authorize('inventory:manage'), ctrl.deactivateWarehouse);
 router.get('/warehouses/:id/stock', authorize('inventory:read'), ctrl.getWarehouseStock);
 
 // ---------------------------------------------------------------------------
@@ -56,6 +59,7 @@ router.get('/warehouses/:id/stock', authorize('inventory:read'), ctrl.getWarehou
 // ---------------------------------------------------------------------------
 router.get('/outlets', authorize('inventory:read'), ctrl.listOutlets);
 router.post('/outlets', authorize('inventory:manage'), validateRequest({ body: createOutletSchema }), ctrl.createOutlet);
+router.delete('/outlets/:id', authorize('inventory:manage'), ctrl.deactivateOutlet);
 router.get('/outlets/:id/stock', authorize('inventory:read'), ctrl.getOutletStock);
 
 // ---------------------------------------------------------------------------

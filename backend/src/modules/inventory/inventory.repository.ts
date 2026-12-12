@@ -152,14 +152,23 @@ export const createBrand = (data: CreateBrandInput) =>
 // Warehouses
 // ---------------------------------------------------------------------------
 
-export const findAllWarehouses = () =>
-  prisma.warehouse.findMany({ orderBy: { name: 'asc' } });
+export const findAllWarehouses = (includeInactive = false) =>
+  prisma.warehouse.findMany({
+    where: includeInactive ? undefined : { isActive: true },
+    orderBy: { name: 'asc' },
+  });
 
 export const findWarehouseById = (id: string) =>
   prisma.warehouse.findUnique({ where: { id } });
 
 export const createWarehouse = (data: CreateWarehouseInput) =>
   prisma.warehouse.create({ data });
+
+export const updateWarehouse = (id: string, data: { name?: string; address?: string | null }) =>
+  prisma.warehouse.update({ where: { id }, data });
+
+export const deactivateWarehouse = (id: string) =>
+  prisma.warehouse.update({ where: { id }, data: { isActive: false } });
 
 export const getWarehouseStock = (
   warehouseId: string,
@@ -198,14 +207,29 @@ export const getWarehouseStock = (
 // Outlets
 // ---------------------------------------------------------------------------
 
-export const findAllOutlets = () =>
-  prisma.outlet.findMany({ orderBy: { name: 'asc' } });
+export const findAllOutlets = (includeInactive = false) =>
+  prisma.outlet.findMany({
+    where: includeInactive ? undefined : { isActive: true },
+    orderBy: { name: 'asc' },
+  });
 
 export const findOutletById = (id: string) =>
   prisma.outlet.findUnique({ where: { id } });
 
 export const createOutlet = (data: CreateOutletInput) =>
   prisma.outlet.create({ data });
+
+export const deactivateOutlet = (id: string) =>
+  prisma.$transaction([
+    prisma.device.updateMany({
+      where: { defaultOutletId: id },
+      data: { defaultOutletId: null },
+    }),
+    prisma.outlet.update({
+      where: { id },
+      data: { isActive: false },
+    }),
+  ]);
 
 export const getOutletStock = (
   outletId: string,

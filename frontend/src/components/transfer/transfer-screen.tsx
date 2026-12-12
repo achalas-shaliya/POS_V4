@@ -18,6 +18,20 @@ type BasketLine = {
   quantity: number;
 };
 
+type ReceiveDraftLine = {
+  transferItemId: string;
+  itemId: string;
+  sku: string;
+  name: string;
+  requestedQty: number;
+  receivedQty: string;
+};
+
+type ReceiveDraft = {
+  transfer: TransferRecord;
+  items: ReceiveDraftLine[];
+};
+
 const STATUS_STYLES: Record<TransferRecord["status"], string> = {
   PENDING: "bg-amber-100 text-amber-700",
   DISPATCHED: "bg-sky-100 text-sky-700",
@@ -34,6 +48,9 @@ const getLocationName = (
   if (type === "OUTLET") return outlets.find((o) => o.id === id)?.name ?? id;
   return warehouses.find((w) => w.id === id)?.name ?? id;
 };
+
+const getTransferLineCount = (transfer: TransferRecord) =>
+  transfer._count?.items ?? transfer.items?.length ?? 0;
 
 export function TransferScreen() {
   const session = api.getSession();
@@ -69,6 +86,9 @@ export function TransferScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"create" | "history">("create");
+  const [receiveDraft, setReceiveDraft] = useState<ReceiveDraft | null>(null);
+  const [receiveError, setReceiveError] = useState<string | null>(null);
+  const [detailTransfer, setDetailTransfer] = useState<TransferRecord | null>(null);
 
   const sessionKey = session?.accessToken ?? "";
 
@@ -269,30 +289,86 @@ export function TransferScreen() {
     }
   };
 
-  // ── Receive a transfer ───────────────────────────────────────────────────
-  const receive = async (transfer: TransferRecord) => {
+  // ── Prepare receipt confirmation ────────────────────────────────────────
+  const openReceiveConfirmation = async (transfer: TransferRecord) => {
     setActionLoading(transfer.id);
     setError(null);
     setMessage(null);
+    setReceiveError(null);
     try {
       // listTransfers uses summary include (no items). Fetch the full detail first.
       const full = await api.getTransferById(transfer.id);
       if (!full.items || full.items.length === 0) {
         setError("Transfer has no items to receive.");
-        setActionLoading(null);
         return;
       }
+      setReceiveDraft({
+        transfer: full,
+        items: full.items.map((item) => ({
+          transferItemId: item.id,
+          itemId: item.itemId,
+          sku: item.item?.sku ?? item.itemId,
+          name: item.item?.name ?? item.itemId,
+          requestedQty: item.quantity,
+          receivedQty: String(item.quantity),
+        })),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load transfer details");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const updateReceivedQty = (transferItemId: string, value: string) => {
+    setReceiveDraft((draft) => draft && ({
+      ...draft,
+      items: draft.items.map((item) =>
+        item.transferItemId === transferItemId ? { ...item, receivedQty: value } : item,
+      ),
+    }));
+  };
+
+  const confirmReceipt = async () => {
+    if (!receiveDraft) return;
+
+    const invalidItem = receiveDraft.items.find((item) => {
+      const quantity = Number(item.receivedQty);
+      return item.receivedQty.trim() === "" || !Number.isInteger(quantity) || quantity < 0 || quantity > item.requestedQty;
+    });
+    if (invalidItem) {
+      setReceiveError(`Enter a whole quantity from 0 to ${invalidItem.requestedQty} for ${invalidItem.name}.`);
+      return;
+    }
+
+    const transfer = receiveDraft.transfer;
+    setActionLoading(transfer.id);
+    setReceiveError(null);
+    try {
       await api.receiveTransfer(transfer.id, {
-        items: full.items.map((i) => ({
-          transferItemId: i.id,
-          receivedQty: i.quantity,
+        items: receiveDraft.items.map((item) => ({
+          transferItemId: item.transferItemId,
+          receivedQty: Number(item.receivedQty),
         })),
       });
       const { data } = await api.listTransfers({ page: 1, limit: 100 });
       setTransfers(data);
       setMessage(`Transfer ${transfer.transferNo} received.`);
+      setReceiveDraft(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to receive transfer");
+      setReceiveError(err instanceof Error ? err.message : "Failed to receive transfer");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const viewTransferDetails = async (transfer: TransferRecord) => {
+    setActionLoading(transfer.id);
+    setError(null);
+    try {
+      setDetailTransfer(await api.getTransferById(transfer.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load transfer details");
     } finally {
       setActionLoading(null);
     }
@@ -447,7 +523,7 @@ export function TransferScreen() {
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Add items</p>
                 <h3 className="mt-1 text-lg font-bold">Pick items for this transfer</h3>
 
-                <div className="mt-4 flex gap-2 items-end">
+                <div className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem_auto] items-start gap-2">
                   <div ref={itemComboRef} className="relative flex-1">
                     <span className="mb-1 block text-sm font-medium">Item</span>
                     <input
@@ -509,7 +585,7 @@ export function TransferScreen() {
                       min="1"
                       value={pickerQty}
                       onChange={(e) => setPickerQty(e.target.value)}
-                      className={`w-24 rounded-xl border px-3 py-2.5 text-sm outline-none bg-surface ${
+                      className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none bg-surface ${
                         pickerQtyExceedsStock ? "border-rose-400" : "border-line"
                       }`}
                       placeholder="Qty"
@@ -524,7 +600,7 @@ export function TransferScreen() {
                     type="button"
                     onClick={addToBasket}
                     disabled={!selectedPickerItem || Number(pickerQty) <= 0 || pickerQtyExceedsStock}
-                    className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-6 h-[42px] rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Add
                   </button>
@@ -675,7 +751,7 @@ export function TransferScreen() {
                             <span className="ml-1 text-xs">({t.toType})</span>
                           </td>
                           <td className="px-4 py-3">
-                            {t.items?.length ?? 0} line{(t.items?.length ?? 0) !== 1 ? "s" : ""}
+                            {getTransferLineCount(t)} line{getTransferLineCount(t) !== 1 ? "s" : ""}
                             {t.items && t.items.length > 0 && (
                               <div className="mt-1 space-y-0.5">
                                 {t.items.map((i) => (
@@ -750,7 +826,7 @@ export function TransferScreen() {
                             {getLocationName(t.toType, t.toId, outlets, warehouses)}
                           </td>
                           <td className="px-4 py-3">
-                            {t.items?.length ?? 0} line{(t.items?.length ?? 0) !== 1 ? "s" : ""}
+                            {getTransferLineCount(t)} line{getTransferLineCount(t) !== 1 ? "s" : ""}
                             {t.items && t.items.length > 0 && (
                               <div className="mt-1 space-y-0.5">
                                 {t.items.map((i) => (
@@ -764,7 +840,7 @@ export function TransferScreen() {
                           <td className="px-4 py-3">
                             <button
                               type="button"
-                              onClick={() => receive(t)}
+                              onClick={() => openReceiveConfirmation(t)}
                               disabled={actionLoading === t.id}
                               className="rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-200 disabled:opacity-50"
                             >
@@ -797,6 +873,7 @@ export function TransferScreen() {
                         <th className="px-4 py-3 font-medium">Lines</th>
                         <th className="px-4 py-3 font-medium">Status</th>
                         <th className="px-4 py-3 font-medium">Date</th>
+                        <th className="px-4 py-3 font-medium">Details</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line bg-white">
@@ -807,7 +884,7 @@ export function TransferScreen() {
                             {getLocationName(t.fromType, t.fromId, outlets, warehouses)} →{" "}
                             {getLocationName(t.toType, t.toId, outlets, warehouses)}
                           </td>
-                          <td className="px-4 py-3 text-muted">{t.items?.length ?? 0}</td>
+                          <td className="px-4 py-3 text-muted">{getTransferLineCount(t)}</td>
                           <td className="px-4 py-3">
                             <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${STATUS_STYLES[t.status]}`}>
                               {t.status}
@@ -815,6 +892,16 @@ export function TransferScreen() {
                           </td>
                           <td className="px-4 py-3 text-muted">
                             {new Date(t.createdAt).toLocaleDateString()}
+                          </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => viewTransferDetails(t)}
+                              disabled={actionLoading === t.id}
+                              className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand disabled:opacity-50"
+                            >
+                              {actionLoading === t.id ? "Loading…" : "View items"}
+                            </button>
                           </td>
                         </tr>
                       ))}
@@ -824,6 +911,134 @@ export function TransferScreen() {
               </div>
             )}
           </div>
+        </div>
+      )}
+
+      {receiveDraft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="receive-transfer-title"
+            className="w-full max-w-2xl rounded-2xl border border-line bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wide text-muted">{receiveDraft.transfer.transferNo}</p>
+                <h2 id="receive-transfer-title" className="mt-1 text-lg font-bold">Confirm received quantities</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => { setReceiveDraft(null); setReceiveError(null); }}
+                disabled={actionLoading === receiveDraft.transfer.id}
+                className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-muted hover:text-ink disabled:opacity-50"
+              >
+                Close
+              </button>
+            </div>
+
+            <p className="mt-2 text-sm text-muted">Enter the quantity physically received for each item. Use 0 for missing items.</p>
+
+            <div className="mt-4 max-h-[50vh] divide-y divide-line overflow-y-auto border-y border-line">
+              {receiveDraft.items.map((item) => (
+                <div key={item.transferItemId} className="grid grid-cols-[minmax(0,1fr)_8rem] items-center gap-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">{item.name}</p>
+                    <p className="mt-0.5 text-xs text-muted">{item.sku} · {item.requestedQty} requested</p>
+                  </div>
+                  <label className="block text-xs font-medium text-muted">
+                    Received
+                    <input
+                      type="number"
+                      min="0"
+                      max={item.requestedQty}
+                      step="1"
+                      value={item.receivedQty}
+                      onChange={(event) => updateReceivedQty(item.transferItemId, event.target.value)}
+                      aria-label={`Received quantity for ${item.name}`}
+                      className="mt-1 w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink outline-none focus:border-brand"
+                    />
+                  </label>
+                </div>
+              ))}
+            </div>
+
+            {receiveError && <p role="alert" className="mt-3 text-sm font-medium text-rose-600">{receiveError}</p>}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => { setReceiveDraft(null); setReceiveError(null); }}
+                disabled={actionLoading === receiveDraft.transfer.id}
+                className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-muted hover:text-ink disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmReceipt}
+                disabled={actionLoading === receiveDraft.transfer.id}
+                className="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {actionLoading === receiveDraft.transfer.id ? "Confirming…" : "Confirm receipt"}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {detailTransfer && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transfer-details-title"
+            className="w-full max-w-2xl rounded-2xl border border-line bg-white p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="font-mono text-xs uppercase tracking-wide text-muted">{detailTransfer.transferNo}</p>
+                <h2 id="transfer-details-title" className="mt-1 text-lg font-bold">Transferred items</h2>
+                <p className="mt-1 text-sm text-muted">
+                  {getLocationName(detailTransfer.fromType, detailTransfer.fromId, outlets, warehouses)} → {getLocationName(detailTransfer.toType, detailTransfer.toId, outlets, warehouses)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailTransfer(null)}
+                className="rounded-lg border border-line px-3 py-1.5 text-sm font-medium text-muted hover:text-ink"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="mt-4 max-h-[55vh] overflow-y-auto border-y border-line">
+              <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.25rem] gap-2 border-b border-line py-2 text-right text-xs font-semibold uppercase text-muted">
+                <span className="text-left">Item</span>
+                <span>Sent</span>
+                <span>Received</span>
+                <span>Short</span>
+              </div>
+              {detailTransfer.items?.map((item) => {
+                const receivedQty = item.receivedQty ?? 0;
+                return (
+                  <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.25rem] items-center gap-2 border-b border-line py-3 text-right text-sm last:border-b-0">
+                    <div className="min-w-0 text-left">
+                      <p className="truncate font-medium text-ink">{item.item?.name ?? item.itemId}</p>
+                      <p className="mt-0.5 truncate text-xs text-muted">{item.item?.sku ?? item.itemId}</p>
+                    </div>
+                    <span>{item.quantity}</span>
+                    <span>{receivedQty}</span>
+                    <span className={receivedQty < item.quantity ? "font-semibold text-amber-700" : "text-muted"}>
+                      {Math.max(0, item.quantity - receivedQty)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <p className="mt-3 text-xs text-muted">Short = sent quantity minus received quantity.</p>
+          </section>
         </div>
       )}
     </div>

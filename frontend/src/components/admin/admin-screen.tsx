@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { api, type DeviceRecord, type OutletRecord, type Permission, type Role, type UserRecord } from "@/lib/api";
+import { api, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord } from "@/lib/api";
 
 type UserForm = {
   fullName: string;
@@ -35,6 +35,9 @@ export function AdminScreen() {
   const [roles, setRoles] = useState<Role[]>([]);
   const [permissions, setPermissions] = useState<Permission[]>([]);
   const [outlets, setOutlets] = useState<OutletRecord[]>([]);
+  const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
+  const [warehouseForm, setWarehouseForm] = useState({ name: "", address: "" });
+  const [editingWarehouseId, setEditingWarehouseId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -62,15 +65,26 @@ export function AdminScreen() {
     platform: "",
     defaultOutletId: "",
   });
-  const [activeTab, setActiveTab] = useState<"users" | "outlets" | "devices">("users");
+  const [activeTab, setActiveTab] = useState<"users" | "outlets" | "warehouses" | "devices" | "whatsapp">("users");
+  const [notificationConfig, setNotificationConfig] = useState<NotificationConfig | null>(null);
+  const [notificationForm, setNotificationForm] = useState({
+    isEnabled: false,
+    provider: "META_CLOUD",
+    phoneNumberId: "",
+    businessAccountId: "",
+    accessToken: "",
+    templateLanguage: "en",
+  });
 
   const loadAdminData = async () => {
-    const [usersResponse, devicesResponse, rolesResponse, permissionsResponse, outletsResponse] = await Promise.all([
+    const [usersResponse, devicesResponse, rolesResponse, permissionsResponse, outletsResponse, warehousesResponse, notificationResponse] = await Promise.all([
       api.listUsers({ page: 1, limit: 100 }),
       api.listDevices({ page: 1, limit: 100 }),
       api.listRoles(),
       api.listPermissions(),
-      api.listOutlets(),
+      api.listOutlets({ includeInactive: true }),
+      api.listWarehouses({ includeInactive: true }),
+      api.getNotificationConfig(),
     ]);
 
     setUsers(usersResponse.data);
@@ -78,6 +92,16 @@ export function AdminScreen() {
     setRoles(rolesResponse);
     setPermissions(permissionsResponse);
     setOutlets(outletsResponse);
+    setWarehouses(warehousesResponse);
+    setNotificationConfig(notificationResponse);
+    setNotificationForm((current) => ({
+      ...current,
+      isEnabled: notificationResponse.isEnabled,
+      provider: notificationResponse.provider,
+      phoneNumberId: notificationResponse.phoneNumberId ?? "",
+      businessAccountId: notificationResponse.businessAccountId ?? "",
+      templateLanguage: notificationResponse.templateLanguage,
+    }));
     setUserForm((current) => ({
       ...current,
       roleId: current.roleId || rolesResponse[0]?.id || "",
@@ -163,6 +187,82 @@ export function AdminScreen() {
       setMessage("Outlet created.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create outlet");
+    }
+  };
+
+  const removeOutlet = async (outlet: OutletRecord) => {
+    if (!window.confirm(`Remove outlet "${outlet.name}"? Historical records will be preserved.`)) return;
+
+    try {
+      setError(null);
+      setMessage(null);
+      await api.removeOutlet(outlet.id);
+      await loadAdminData();
+      setMessage("Outlet removed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to remove outlet");
+    }
+  };
+
+  const saveWarehouse = async () => {
+    if (!warehouseForm.name.trim()) return;
+
+    try {
+      setError(null);
+      setMessage(null);
+      if (editingWarehouseId) {
+        await api.updateWarehouse(editingWarehouseId, {
+          name: warehouseForm.name.trim(),
+          address: warehouseForm.address.trim() || null,
+        });
+        setMessage("Warehouse updated.");
+      } else {
+        await api.createWarehouse({
+          name: warehouseForm.name.trim(),
+          address: warehouseForm.address.trim() || undefined,
+        });
+        setMessage("Warehouse created.");
+      }
+      setEditingWarehouseId(null);
+      setWarehouseForm({ name: "", address: "" });
+      await loadAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save warehouse");
+    }
+  };
+
+  const editWarehouse = (warehouse: WarehouseRecord) => {
+    setEditingWarehouseId(warehouse.id);
+    setWarehouseForm({ name: warehouse.name, address: warehouse.address ?? "" });
+  };
+
+  const removeWarehouse = async (warehouse: WarehouseRecord) => {
+    if (!window.confirm(`Remove warehouse "${warehouse.name}"? Historical records will be preserved.`)) return;
+
+    try {
+      setError(null);
+      setMessage(null);
+      await api.removeWarehouse(warehouse.id);
+      await loadAdminData();
+      setMessage("Warehouse removed.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to remove warehouse");
+    }
+  };
+
+  const saveNotificationConfig = async () => {
+    try {
+      setError(null);
+      setMessage(null);
+      const saved = await api.updateNotificationConfig({
+        ...notificationForm,
+        accessToken: notificationForm.accessToken || undefined,
+      });
+      setNotificationConfig(saved);
+      setNotificationForm((current) => ({ ...current, accessToken: "" }));
+      setMessage("WhatsApp configuration saved.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save WhatsApp configuration");
     }
   };
 
@@ -294,12 +394,30 @@ export function AdminScreen() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("warehouses")}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "warehouses" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
+            }`}
+          >
+            Warehouse Management
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("devices")}
             className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
               activeTab === "devices" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
             Device Management
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("whatsapp")}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "whatsapp" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
+            }`}
+          >
+            WhatsApp
           </button>
         </div>
       </div>
@@ -544,10 +662,167 @@ export function AdminScreen() {
                     {outlet.isActive === false ? "INACTIVE" : "ACTIVE"}
                   </span>
                 </div>
-                <div className="mt-4 text-sm text-muted">Phone: {outlet.phone ?? "Not set"}</div>
+                <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted">
+                  <span>Phone: {outlet.phone ?? "Not set"}</span>
+                  {outlet.isActive !== false ? (
+                    <button
+                      type="button"
+                      onClick={() => removeOutlet(outlet)}
+                      className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
               </article>
             ))}
           </div>
+        </div>
+      )}
+
+      {activeTab === "warehouses" && (
+        <div className="rounded-[28px] border border-line bg-white p-5 xl:flex-1 xl:overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage warehouses</p>
+              <h3 className="mt-1 text-xl font-bold">Warehouse directory</h3>
+            </div>
+            <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent">
+              {warehouses.length} records
+            </span>
+          </div>
+
+          <div className="mt-5 grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
+            <div className="rounded-[24px] border border-line bg-surface p-4">
+              <h4 className="font-semibold">{editingWarehouseId ? "Edit warehouse" : "Add warehouse"}</h4>
+              <div className="mt-4 space-y-3">
+                <input
+                  value={warehouseForm.name}
+                  onChange={(event) => setWarehouseForm((current) => ({ ...current, name: event.target.value }))}
+                  placeholder="Warehouse name"
+                  className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
+                />
+                <input
+                  value={warehouseForm.address}
+                  onChange={(event) => setWarehouseForm((current) => ({ ...current, address: event.target.value }))}
+                  placeholder="Address"
+                  className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
+                />
+                <div className="flex gap-2">
+                  <button type="button" onClick={saveWarehouse} className="btn-primary flex-1">
+                    {editingWarehouseId ? "Update warehouse" : "Save warehouse"}
+                  </button>
+                  {editingWarehouseId ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingWarehouseId(null);
+                        setWarehouseForm({ name: "", address: "" });
+                      }}
+                      className="rounded-xl border border-line px-4 py-2 text-sm font-semibold"
+                    >
+                      Cancel
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {warehouses.map((warehouse) => (
+                <article key={warehouse.id} className="rounded-[24px] border border-line bg-surface p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h4 className="text-lg font-semibold">{warehouse.name}</h4>
+                      <p className="mt-1 text-sm text-muted">{warehouse.address ?? "No address"}</p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${warehouse.isActive === false ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
+                      {warehouse.isActive === false ? "INACTIVE" : "ACTIVE"}
+                    </span>
+                  </div>
+                  {warehouse.isActive !== false ? (
+                    <div className="mt-4 flex gap-2">
+                      <button type="button" onClick={() => editWarehouse(warehouse)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold hover:border-brand hover:text-brand">
+                        Edit
+                      </button>
+                      <button type="button" onClick={() => removeWarehouse(warehouse)} className="rounded-xl border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50">
+                        Remove
+                      </button>
+                    </div>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeTab === "whatsapp" && (
+        <div className="rounded-[28px] border border-line bg-white p-5 xl:flex-1 xl:overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Customer notifications</p>
+              <h3 className="mt-1 text-xl font-bold">WhatsApp configuration</h3>
+            </div>
+            <span className={`rounded-full px-3 py-1 text-sm font-semibold ${notificationForm.isEnabled ? "bg-emerald-100 text-emerald-700" : "bg-surface text-muted"}`}>
+              {notificationForm.isEnabled ? "Enabled" : "Disabled"}
+            </span>
+          </div>
+
+          <div className="mt-5 grid gap-4 lg:grid-cols-2">
+            <label className="flex items-center justify-between rounded-[24px] border border-line bg-surface p-4">
+              <div>
+                <p className="font-semibold">Enable WhatsApp notifications</p>
+                <p className="mt-1 text-xs text-muted">Controls POS bills, repair updates, and manual return messages.</p>
+              </div>
+              <input
+                type="checkbox"
+                checked={notificationForm.isEnabled}
+                onChange={(event) => setNotificationForm((current) => ({ ...current, isEnabled: event.target.checked }))}
+                className="h-5 w-5"
+              />
+            </label>
+
+            <div className="rounded-[24px] border border-line bg-surface p-4">
+              <p className="text-sm font-semibold">Credential status</p>
+              <p className="mt-2 text-sm text-muted">
+                {notificationConfig?.accessTokenConfigured ? "Access token configured" : "Access token not configured"}
+              </p>
+            </div>
+
+            <input
+              value={notificationForm.phoneNumberId}
+              onChange={(event) => setNotificationForm((current) => ({ ...current, phoneNumberId: event.target.value }))}
+              placeholder="WhatsApp Phone Number ID"
+              className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
+            />
+            <input
+              value={notificationForm.businessAccountId}
+              onChange={(event) => setNotificationForm((current) => ({ ...current, businessAccountId: event.target.value }))}
+              placeholder="WhatsApp Business Account ID"
+              className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
+            />
+            <input
+              type="password"
+              value={notificationForm.accessToken}
+              onChange={(event) => setNotificationForm((current) => ({ ...current, accessToken: event.target.value }))}
+              placeholder="Permanent access token"
+              className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
+            />
+            <select
+              value={notificationForm.templateLanguage}
+              onChange={(event) => setNotificationForm((current) => ({ ...current, templateLanguage: event.target.value }))}
+              className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
+            >
+              <option value="en">English</option>
+              <option value="si">Sinhala</option>
+              <option value="ta">Tamil</option>
+            </select>
+          </div>
+
+          <button type="button" onClick={saveNotificationConfig} className="btn-primary mt-5">
+            Save WhatsApp settings
+          </button>
         </div>
       )}
 

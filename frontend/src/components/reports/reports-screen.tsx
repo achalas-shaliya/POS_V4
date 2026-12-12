@@ -16,6 +16,7 @@ import {
   type OutletRecord,
   type WarehouseRecord,
   type StockRow,
+  type NotificationStats,
 } from "@/lib/api";
 
 // ---------------------------------------------------------------------------
@@ -1010,7 +1011,45 @@ function WarehouseHealthTab() {
 // Root component
 // ---------------------------------------------------------------------------
 
-type TabId = "sales" | "repairs" | "inventory" | "cash" | "warehouse";
+function NotificationsTab({ from, to }: { from: string; to: string }) {
+  const [stats, setStats] = useState<NotificationStats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    api.getNotificationStats({ fromDate: toISOFrom(from), toDate: toISOTo(to) })
+      .then(setStats)
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load notification report"))
+      .finally(() => setLoading(false));
+  }, [from, to]);
+
+  if (loading) return <p className="py-8 text-center text-sm text-muted">Loading notification data...</p>;
+  if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <KpiCard label="Total Attempts" value={stats?.total ?? 0} />
+        <KpiCard label="Sent" value={stats?.sent ?? 0} />
+        <KpiCard label="Failed" value={stats?.failed ?? 0} />
+      </div>
+      <DataTable cols={["Notification Type", "Messages"]}>
+        {(stats?.byType ?? []).map((row) => (
+          <tr key={row.type}>
+            <td className="px-4 py-3 font-medium">{row.type.replaceAll("_", " ")}</td>
+            <td className="px-4 py-3">{row.count}</td>
+          </tr>
+        ))}
+        {(stats?.byType.length ?? 0) === 0 && (
+          <tr><td colSpan={2} className="px-4 py-6 text-center text-muted">No notification activity in this period.</td></tr>
+        )}
+      </DataTable>
+    </div>
+  );
+}
+
+type TabId = "sales" | "repairs" | "inventory" | "cash" | "warehouse" | "notifications";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "sales",     label: "Sales"     },
@@ -1018,6 +1057,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "inventory", label: "Inventory" },
   { id: "cash",      label: "Cash"      },
   { id: "warehouse", label: "Warehouse" },
+  { id: "notifications", label: "Notifications" },
 ];
 
 export default function ReportsScreen() {
@@ -1077,6 +1117,7 @@ export default function ReportsScreen() {
         {activeTab === "inventory" && <InventoryTab outletId={appliedOutlet} />}
         {activeTab === "cash"      && <CashTab      from={appliedFrom} to={appliedTo} outletId={appliedOutlet} />}
         {activeTab === "warehouse" && <WarehouseHealthTab />}
+        {activeTab === "notifications" && <NotificationsTab from={appliedFrom} to={appliedTo} />}
       </div>
     </div>
   );

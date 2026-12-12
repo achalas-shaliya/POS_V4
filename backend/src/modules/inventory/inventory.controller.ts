@@ -16,6 +16,7 @@ import {
   type CreateCategoryInput,
   type CreateBrandInput,
   type CreateWarehouseInput,
+  type UpdateWarehouseInput,
   type CreateOutletInput,
   type PurchaseStockInput,
   type TransferStockInput,
@@ -104,9 +105,9 @@ export const createBrand = async (req: Request, res: Response, next: NextFunctio
 // Warehouses
 // ---------------------------------------------------------------------------
 
-export const listWarehouses = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const listWarehouses = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const data = await svc.listWarehouses();
+    const data = await svc.listWarehouses(req.query.includeInactive === 'true');
     sendSuccess(res, data, 'Warehouses retrieved');
   } catch (err) { next(err); }
 };
@@ -115,6 +116,20 @@ export const createWarehouse = async (req: Request, res: Response, next: NextFun
   try {
     const wh = await svc.createWarehouse(req.body as CreateWarehouseInput);
     sendCreated(res, wh, 'Warehouse created');
+  } catch (err) { next(err); }
+};
+
+export const updateWarehouse = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const wh = await svc.updateWarehouse(req.params.id as string, req.body as UpdateWarehouseInput);
+    sendSuccess(res, wh, 'Warehouse updated');
+  } catch (err) { next(err); }
+};
+
+export const deactivateWarehouse = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const wh = await svc.deactivateWarehouse(req.params.id as string);
+    sendSuccess(res, wh, 'Warehouse removed');
   } catch (err) { next(err); }
 };
 
@@ -130,9 +145,9 @@ export const getWarehouseStock = async (req: Request, res: Response, next: NextF
 // Outlets
 // ---------------------------------------------------------------------------
 
-export const listOutlets = async (_req: Request, res: Response, next: NextFunction): Promise<void> => {
+export const listOutlets = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const data = await svc.listOutlets();
+    const data = await svc.listOutlets(req.query.includeInactive === 'true');
     sendSuccess(res, data, 'Outlets retrieved');
   } catch (err) { next(err); }
 };
@@ -141,6 +156,13 @@ export const createOutlet = async (req: Request, res: Response, next: NextFuncti
   try {
     const outlet = await svc.createOutlet(req.body as CreateOutletInput);
     sendCreated(res, outlet, 'Outlet created');
+  } catch (err) { next(err); }
+};
+
+export const deactivateOutlet = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const outlet = await svc.deactivateOutlet(req.params.id as string);
+    sendSuccess(res, outlet, 'Outlet removed');
   } catch (err) { next(err); }
 };
 

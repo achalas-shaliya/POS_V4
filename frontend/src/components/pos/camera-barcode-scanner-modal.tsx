@@ -42,6 +42,7 @@ export function CameraBarcodeScannerModal({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
+  const stopScannerRef = useRef<(() => void) | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -54,6 +55,8 @@ export function CameraBarcodeScannerModal({
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      stopScannerRef.current?.();
+      stopScannerRef.current = null;
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop());
         streamRef.current = null;
@@ -66,13 +69,35 @@ export function CameraBarcodeScannerModal({
     const start = async () => {
       setError(null);
 
-      const BarcodeDetectorCtor = getBarcodeDetectorCtor();
-      if (!BarcodeDetectorCtor) {
-        setError("This browser does not support camera barcode detection.");
-        return;
-      }
-
       try {
+        const videoElement = videoRef.current;
+        if (!videoElement) return;
+
+        const BarcodeDetectorCtor = getBarcodeDetectorCtor();
+        if (!BarcodeDetectorCtor) {
+          const { BrowserMultiFormatReader } = await import("@zxing/browser");
+          const reader = new BrowserMultiFormatReader();
+          const controls = await reader.decodeFromVideoDevice(undefined, videoElement, (result) => {
+            const code = result?.getText().trim();
+            if (!code || cancelled) return;
+
+            onDetected(code);
+            stopAll();
+            onClose();
+          });
+
+          if (cancelled) {
+            controls.stop();
+          } else {
+            stopScannerRef.current = () => controls.stop();
+          }
+          return;
+        }
+
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("Camera access is not available in this browser.");
+        }
+
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: "environment" },
@@ -87,17 +112,16 @@ export function CameraBarcodeScannerModal({
 
         streamRef.current = stream;
 
-        if (!videoRef.current) return;
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play();
+        videoElement.srcObject = stream;
+        await videoElement.play();
 
         const detector = new BarcodeDetectorCtor({ formats: BARCODE_FORMATS });
 
         const scanLoop = async () => {
-          if (cancelled || !videoRef.current) return;
+          if (cancelled) return;
 
           try {
-            const barcodes = await detector.detect(videoRef.current);
+            const barcodes = await detector.detect(videoElement);
             const first = barcodes.find((b) => b.rawValue && b.rawValue.trim().length > 0);
             if (first?.rawValue) {
               onDetected(first.rawValue.trim());
@@ -113,8 +137,15 @@ export function CameraBarcodeScannerModal({
         };
 
         rafRef.current = requestAnimationFrame(scanLoop);
-      } catch {
-        setError("Unable to access camera. Please allow camera permission and try again.");
+      } catch (cameraError) {
+        const errorName = cameraError instanceof DOMException ? cameraError.name : "";
+        if (errorName === "NotAllowedError" || errorName === "SecurityError") {
+          setError("Camera permission was denied. Allow camera access in your browser and try again.");
+        } else if (errorName === "NotFoundError" || errorName === "DevicesNotFoundError") {
+          setError("No camera was found on this device.");
+        } else {
+          setError("Unable to access the camera. Check browser permission and try again.");
+        }
       }
     };
 

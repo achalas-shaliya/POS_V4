@@ -86,6 +86,22 @@ export type UserRecord = {
   } | null;
 };
 
+export type NotificationConfig = {
+  isEnabled: boolean;
+  provider: string;
+  phoneNumberId: string | null;
+  businessAccountId: string | null;
+  accessTokenConfigured: boolean;
+  templateLanguage: string;
+};
+
+export type NotificationStats = {
+  total: number;
+  sent: number;
+  failed: number;
+  byType: { type: string; count: number }[];
+};
+
 export type OutletRecord = {
   id: string;
   name: string;
@@ -98,6 +114,7 @@ export type WarehouseRecord = {
   id: string;
   name: string;
   address?: string | null;
+  isActive?: boolean;
 };
 
 export type CategoryRecord = {
@@ -310,6 +327,7 @@ export type TransferRecord = {
   status: "PENDING" | "DISPATCHED" | "RECEIVED" | "CANCELLED";
   note?: string | null;
   createdAt: string;
+  _count?: { items: number };
   items?: Array<{
     id: string;
     itemId: string;
@@ -677,11 +695,44 @@ export const api = {
       body: JSON.stringify({ permissionIds }),
     }),
 
-  listOutlets: () => request<OutletRecord[]>("/inventory/outlets"),
+  listOutlets: (params: { includeInactive?: boolean } = {}) =>
+    request<OutletRecord[]>(`/inventory/outlets${params.includeInactive ? "?includeInactive=true" : ""}`),
   createOutlet: (payload: { name: string; address?: string; phone?: string }) =>
     request<OutletRecord>("/inventory/outlets", { method: "POST", body: JSON.stringify(payload) }),
+  removeOutlet: (id: string) =>
+    request<OutletRecord>(`/inventory/outlets/${id}`, { method: "DELETE" }),
 
-  listWarehouses: () => request<WarehouseRecord[]>("/inventory/warehouses"),
+  getNotificationConfig: () => request<NotificationConfig>("/notifications/config"),
+  updateNotificationConfig: (payload: {
+    isEnabled: boolean;
+    provider: string;
+    phoneNumberId?: string;
+    businessAccountId?: string;
+    accessToken?: string;
+    templateLanguage?: string;
+  }) => request<NotificationConfig>("/notifications/config", { method: "PUT", body: JSON.stringify(payload) }),
+  getNotificationStats: (params: { fromDate?: string; toDate?: string } = {}) => {
+    const qs = new URLSearchParams();
+    if (params.fromDate) qs.set("fromDate", params.fromDate);
+    if (params.toDate) qs.set("toDate", params.toDate);
+    return request<NotificationStats>(`/notifications/stats${qs.size ? `?${qs}` : ""}`);
+  },
+  sendWhatsAppNotification: (payload: {
+    recipientPhone: string;
+    message: string;
+    type?: "POS_BILL" | "REPAIR_STATUS" | "REPAIR_CUSTOM" | "ITEM_RETURN" | "TEST";
+    referenceType?: string;
+    referenceId?: string;
+  }) => request<unknown>("/notifications/send", { method: "POST", body: JSON.stringify(payload) }),
+
+  listWarehouses: (params: { includeInactive?: boolean } = {}) =>
+    request<WarehouseRecord[]>(`/inventory/warehouses${params.includeInactive ? "?includeInactive=true" : ""}`),
+  createWarehouse: (payload: { name: string; address?: string }) =>
+    request<WarehouseRecord>("/inventory/warehouses", { method: "POST", body: JSON.stringify(payload) }),
+  updateWarehouse: (id: string, payload: { name?: string; address?: string | null }) =>
+    request<WarehouseRecord>(`/inventory/warehouses/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  removeWarehouse: (id: string) =>
+    request<WarehouseRecord>(`/inventory/warehouses/${id}`, { method: "DELETE" }),
   listCategories: () => request<CategoryRecord[]>("/inventory/categories"),
   listBrands: () => request<BrandRecord[]>("/inventory/brands"),
   createCategory: (payload: { name: string; description?: string; parentId?: string }) =>

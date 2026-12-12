@@ -10,6 +10,7 @@ import {
   type InventorySnapshotTotals,
   type CashSummary,
   type TopItemRow,
+  type NotificationStats,
 } from "@/lib/api";
 import { subscribeRepairRealtime } from "@/lib/realtime";
 
@@ -67,6 +68,7 @@ export function OverviewScreen() {
   const [inventory, setInventory] = useState<InventorySnapshotTotals | null>(null);
   const [cash, setCash]           = useState<CashSummary | null>(null);
   const [topItems, setTopItems]   = useState<TopItemRow[]>([]);
+  const [notifications, setNotifications] = useState<NotificationStats | null>(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
 
@@ -79,12 +81,13 @@ export function OverviewScreen() {
       if (!silent) setLoading(true);
 
       try {
-        const [salesData, repairsData, inventoryData, cashData, topData] = await Promise.all([
+        const [salesData, repairsData, inventoryData, cashData, topData, notificationData] = await Promise.all([
           api.getSalesSummary({ fromDate: from, toDate: to }),
           api.getRepairSummary({}),
           api.getInventorySnapshot({}),
           api.getCashSummary({ fromDate: from, toDate: to }),
           api.getTopItems({ fromDate: from, toDate: to, limit: 5 }),
+          api.getNotificationStats({ fromDate: from, toDate: to }),
         ]);
 
         if (!active) return;
@@ -93,6 +96,7 @@ export function OverviewScreen() {
         if ("outlets" in inventoryData) setInventory(inventoryData as InventorySnapshotTotals);
         setCash(cashData);
         setTopItems(topData);
+        setNotifications(notificationData);
         setError(null);
       } catch (err) {
         if (!active) return;
@@ -123,12 +127,13 @@ export function OverviewScreen() {
       const to = todayTo();
 
       try {
-        const [salesData, repairsData, inventoryData, cashData, topData] = await Promise.all([
+        const [salesData, repairsData, inventoryData, cashData, topData, notificationData] = await Promise.all([
           api.getSalesSummary({ fromDate: from, toDate: to }),
           api.getRepairSummary({}),
           api.getInventorySnapshot({}),
           api.getCashSummary({ fromDate: from, toDate: to }),
           api.getTopItems({ fromDate: from, toDate: to, limit: 5 }),
+          api.getNotificationStats({ fromDate: from, toDate: to }),
         ]);
 
         setSales(salesData);
@@ -136,6 +141,7 @@ export function OverviewScreen() {
         if ("outlets" in inventoryData) setInventory(inventoryData as InventorySnapshotTotals);
         setCash(cashData);
         setTopItems(topData);
+        setNotifications(notificationData);
         setError(null);
       } catch {
         // Keep existing dashboard values on transient websocket refresh errors.
@@ -179,7 +185,7 @@ export function OverviewScreen() {
       {error   && <p className="text-sm font-medium text-rose-600">{error}</p>}
 
       {/* ── KPI cards ── */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
         {/* Today's Revenue */}
         <div className="rounded-[24px] border border-line bg-white p-5">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">Today's Revenue</p>
@@ -237,6 +243,13 @@ export function OverviewScreen() {
           <p className="text-xs font-medium uppercase tracking-wide text-muted">Cash Expected</p>
           <p className="mt-2 text-2xl font-bold">{money(cash?.totalExpected ?? 0)}</p>
           <p className="mt-1 text-xs text-muted">{cash?.registerCount ?? 0} register(s) today</p>
+        </div>
+
+        {/* WhatsApp notifications */}
+        <div className="rounded-[24px] border border-line bg-white p-5">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">WhatsApp Sent</p>
+          <p className="mt-2 text-2xl font-bold">{notifications?.sent ?? 0}</p>
+          <p className="mt-1 text-xs text-muted">{notifications?.failed ?? 0} failed today</p>
         </div>
       </div>
 
