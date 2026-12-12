@@ -294,6 +294,22 @@ export function InventoryScreen() {
     setRows(nextRows);
   };
 
+  const loadAllItems = async (): Promise<ItemRecord[]> => {
+    const pageSize = 500;
+    const allItems: ItemRecord[] = [];
+    let page = 1;
+    let total = 0;
+
+    do {
+      const response = await api.listItems({ page, limit: pageSize, isActive: true });
+      allItems.push(...response.data);
+      total = response.meta?.total ?? allItems.length;
+      page += 1;
+    } while (allItems.length < total);
+
+    return allItems;
+  };
+
   const loadReturnStockViews = useCallback(async () => {
     setReturnStockLoading(true);
     setReturnStockError(null);
@@ -322,16 +338,16 @@ export function InventoryScreen() {
         const [warehouseData, outletData, itemData, categoryData, brandData] = await Promise.all([
           api.listWarehouses(),
           api.listOutlets(),
-          api.listItems({ page: 1, limit: 100, isActive: true }),
+          loadAllItems(),
           api.listCategories(),
           api.listBrands(),
         ]);
 
         setWarehouses(warehouseData);
         setOutlets(outletData);
-        setItems(itemData.data);
+        setItems(itemData);
         setSupplierOutletId((current) => current || outletData[0]?.id || "");
-        setSupplierItemId((current) => current || itemData.data[0]?.id || "");
+        setSupplierItemId((current) => current || itemData[0]?.id || "");
         setCategories(categoryData);
         setBrands(brandData);
         setCreateItemForm((current) => ({
@@ -409,7 +425,7 @@ export function InventoryScreen() {
       });
 
       const [itemRows, warehouseData, outletData] = await Promise.all([
-        api.listItems({ page: 1, limit: 100, isActive: true }),
+        loadAllItems(),
         api.listWarehouses(),
         api.listOutlets(),
       ]);
@@ -439,7 +455,7 @@ export function InventoryScreen() {
       );
       setCreateMinValues({});
 
-      setItems(itemRows.data);
+      setItems(itemRows);
       await loadStock(warehouseData, outletData);
       setMessage(`Item ${created.name} created.`);
     } catch (err) {
@@ -570,11 +586,11 @@ export function InventoryScreen() {
           })
       );
       const [itemData, warehouseData, outletData] = await Promise.all([
-        api.listItems({ page: 1, limit: 100, isActive: true }),
+        loadAllItems(),
         api.listWarehouses(),
         api.listOutlets(),
       ]);
-      setItems(itemData.data);
+      setItems(itemData);
       await loadStock(warehouseData, outletData);
       setMessage(`Item "${editItemForm.name}" updated.`);
       setEditingItemId(null);
