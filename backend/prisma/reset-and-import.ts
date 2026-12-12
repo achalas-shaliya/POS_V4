@@ -66,6 +66,11 @@ const numberValue = (value: unknown): number => {
   return 0;
 };
 
+const calculateItemDiscount = (sellingPrice: number): number => {
+  const wholePrice = Math.max(0, Math.trunc(sellingPrice));
+  return wholePrice % 100;
+};
+
 async function main() {
   console.log(`Resetting database and importing ${workbookPath}`);
 
@@ -126,7 +131,9 @@ async function main() {
     const stock = Math.max(0, Math.trunc(numberValue(row.getCell(4).value)));
     const costPrice = Math.max(0, numberValue(row.getCell(5).value));
     const sellingPrice = Math.max(0, numberValue(row.getCell(6).value));
-    const discountPrice = Math.max(0, numberValue(row.getCell(7).value));
+    const discountPrice = calculateItemDiscount(sellingPrice);
+    row.getCell(7).value = discountPrice;
+    row.getCell(8).value = Math.max(0, sellingPrice - discountPrice);
     const categoryName = inferCategory(name);
     const key = sku.toUpperCase();
 
@@ -147,6 +154,8 @@ async function main() {
       categoryName,
     });
   }
+
+  await workbook.xlsx.writeFile(workbookPath);
 
   const itemRows = [...items.values()];
   await prisma.item.createMany({

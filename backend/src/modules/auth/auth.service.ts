@@ -10,11 +10,15 @@ import {
 } from "../../shared/middleware/errorHandler";
 import { StatusCodes } from "http-status-codes";
 import * as repo from "./auth.repository";
+import * as OTPAuth from "otpauth";
+import QRCode from "qrcode";
+import crypto from "crypto";
 import type {
   LoginInput,
   CreateUserInput,
   UpdateUserInput,
   ChangePasswordInput,
+  VerifyTotpInput,
   CreateRoleInput,
   AssignPermissionsInput,
   CreateDeviceInput,
@@ -220,6 +224,104 @@ export const changePassword = async (
   await repo.updateUserPassword(userId, passwordHash);
   // Revoke all refresh tokens to force re-login on all devices
   await repo.revokeAllUserRefreshTokens(userId);
+};
+
+const buildTotp = (secret: string, email: string) => new OTPAuth.TOTP({
+  issuer: 'POS Console',
+  label: email,
+  algorithm: 'SHA1',
+  digits: 6,
+  period: 30,
+  secret: OTPAuth.Secret.fromBase32(secret),
+});
+
+export const setupTotp = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, role: { select: { name: true } }, totpEnabled: true },
+  });
+  if (!user) throw notFound('User');
+  if (user.role.name !== 'SUPER_ADMIN' && user.role.name !== 'MANAGER') {
+    throw new AppError('Only admins and managers can approve discounts', StatusCodes.FORBIDDEN);
+  }
+
+  const secret = new OTPAuth.Secret({ size: 20 }).base32;
+  await prisma.user.update({
+    where: { id: userId },
+    data: { totpSecret: secret, totpEnabled: false, totpEnrolledAt: null },
+  });
+
+  const totp = buildTotp(secret, user.email);
+  const qrCode = await QRCode.toDataURL(totp.toString());
+  return { qrCode, secret, enabled: false };
+};
+
+export const confirmTotp = async (userId: string, code: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { email: true, totpSecret: true, role: { select: { name: true } } },
+  });
+  if (!user?.totpSecret) throw new AppError('Authenticator setup is not in progress', StatusCodes.BAD_REQUEST);
+  if (user.role.name !== 'SUPER_ADMIN' && user.role.name !== 'MANAGER') {
+    throw new AppError('Only admins and managers can approve discounts', StatusCodes.FORBIDDEN);
+  }
+
+  const totp = buildTotp(user.totpSecret, user.email);
+  const valid = totp.validate({ token: code, window: 1 }) !== null;
+  if (!valid) throw new AppError('Invalid authenticator code', StatusCodes.UNAUTHORIZED);
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { totpEnabled: true, totpEnrolledAt: new Date() },
+  });
+  return { enabled: true };
+};
+
+export const getTotpStatus = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { totpEnabled: true, totpEnrolledAt: true },
+  });
+  if (!user) throw notFound('User');
+  return { enabled: user.totpEnabled, enrolledAt: user.totpEnrolledAt };
+};
+
+export const createDiscountApproval = async (userId: string, input: VerifyTotpInput) => {
+  const approvers = await prisma.user.findMany({
+    where: {
+      isActive: true,
+      totpEnabled: true,
+      totpSecret: { not: null },
+      role: { name: { in: ['SUPER_ADMIN', 'MANAGER'] } },
+    },
+    select: { id: true, email: true, totpSecret: true },
+  });
+  if (approvers.length === 0) {
+    throw new AppError('No Manager or Admin has enabled Google Authenticator', StatusCodes.BAD_REQUEST);
+  }
+
+  let approver: (typeof approvers)[number] | null = null;
+  for (const candidate of approvers) {
+    if (!candidate.totpSecret) continue;
+    const totp = buildTotp(candidate.totpSecret, candidate.email);
+    if (totp.validate({ token: input.code, window: 1 }) !== null) {
+      approver = candidate;
+      break;
+    }
+  }
+  if (!approver) {
+    throw new AppError('Invalid authenticator code', StatusCodes.UNAUTHORIZED);
+  }
+
+  const nonce = crypto.randomBytes(16).toString('hex');
+  const jwtSecret = env.JWT_SECRET;
+  if (!jwtSecret) throw new AppError('JWT secret is not configured', StatusCodes.INTERNAL_SERVER_ERROR);
+  const approvalToken = jwt.sign(
+    { purpose: input.purpose, approverId: approver.id, nonce },
+    jwtSecret,
+    { expiresIn: '5m' },
+  );
+  return { approvalToken, expiresInSeconds: 300 };
 };
 
 export const listUsers = async (

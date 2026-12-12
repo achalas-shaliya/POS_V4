@@ -43,6 +43,7 @@ export const checkoutSchema = z
     note: z.string().max(500).optional(),
     // Sale-level discount applied after line subtotals are summed
     discountAmt: z.number().nonnegative().default(0),
+    discountApprovalToken: z.string().min(1).optional(),
     items: z.array(lineItemSchema).min(1, 'Cart must have at least one item'),
     payments: z
       .array(paymentInputSchema)

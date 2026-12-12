@@ -63,6 +63,10 @@ export function PosScreen() {
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [discountApprovalOpen, setDiscountApprovalOpen] = useState(false);
+  const [discountApprovalCode, setDiscountApprovalCode] = useState("");
+  const [discountApprovalToken, setDiscountApprovalToken] = useState("");
+  const [discountApprovalError, setDiscountApprovalError] = useState("");
   const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -168,12 +172,12 @@ export function PosScreen() {
   };
 
   const setLineDiscount = (productId: string, value: string) => {
+    setDiscountApprovalToken("");
     setCart((current) =>
       current.map((line) => {
         if (line.id !== productId) return line;
         const parsed = parseFloat(value);
-        const maxAllowed = line.discountPrice * line.quantity;
-        const discount = isNaN(parsed) || parsed < 0 ? 0 : parsed > maxAllowed ? maxAllowed : parsed;
+        const discount = isNaN(parsed) || parsed < 0 ? 0 : parsed;
         return { ...line, discount };
       }),
     );
@@ -202,6 +206,7 @@ export function PosScreen() {
     setCheckoutError(null);
     setPaymentOpen(false);
     setCartOpen(false);
+    setDiscountApprovalToken("");
   };
 
   const openPayment = () => {
@@ -229,8 +234,33 @@ export function PosScreen() {
     return created.id;
   };
 
+  const requiresDiscountApproval = cart.some((line) =>
+    line.discount > line.discountPrice * line.quantity,
+  );
+
+  const approveDiscountOverride = async () => {
+    if (!/^\d{6}$/.test(discountApprovalCode)) {
+      setDiscountApprovalError("Enter the 6-digit authenticator code.");
+      return;
+    }
+    try {
+      setDiscountApprovalError("");
+      const result = await api.approveDiscount(discountApprovalCode);
+      setDiscountApprovalToken(result.approvalToken);
+      setDiscountApprovalCode("");
+      setDiscountApprovalOpen(false);
+    } catch (err) {
+      setDiscountApprovalError(err instanceof Error ? err.message : "Approval failed");
+    }
+  };
+
   const confirmPayment = async () => {
     if (!selectedOutletId) return;
+    if (requiresDiscountApproval && !discountApprovalToken) {
+      setDiscountApprovalError("");
+      setDiscountApprovalOpen(true);
+      return;
+    }
 
     setSubmitting(true);
     setCheckoutError(null);
@@ -254,6 +284,7 @@ export function PosScreen() {
         customerId,
         note: note.trim() || undefined,
         discountAmt: 0,
+        ...(discountApprovalToken ? { discountApprovalToken } : {}),
         items: cart.map((line) => ({
           itemId: line.itemId,
           quantity: line.quantity,
@@ -498,20 +529,18 @@ export function PosScreen() {
                       <input
                         type="number"
                         min={0}
-                        max={line.discountPrice * line.quantity}
                         step={0.01}
                         placeholder="0.00"
                         value={line.discount > 0 ? line.discount : ""}
                         onChange={(e) => setLineDiscount(line.id, e.target.value)}
-                        disabled={line.discountPrice === 0}
-                        className="w-20 bg-transparent text-xs font-semibold text-rose-600 outline-none placeholder:text-muted disabled:cursor-not-allowed disabled:opacity-40"
+                        className="w-20 bg-transparent text-xs font-semibold text-rose-600 outline-none placeholder:text-muted"
                       />
                     </div>
                     {line.discountPrice > 0 && (
                       <span className="text-xs text-muted">max {asMoney(line.discountPrice * line.quantity)}</span>
                     )}
                     {line.discountPrice === 0 && (
-                      <span className="text-xs text-muted italic">no discount</span>
+                      <span className="text-xs text-muted italic">standard limit 0</span>
                     )}
                     {line.discount > 0 && (
                       <button
@@ -603,6 +632,29 @@ export function PosScreen() {
         }}
         title="Scan item barcode"
       />
+
+      {discountApprovalOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Manager approval</p>
+            <h2 className="mt-1 text-lg font-bold">Discount exceeds approved limit</h2>
+            <p className="mt-2 text-sm text-muted">Enter the 6-digit Google Authenticator code from the approving manager.</p>
+            <input
+              value={discountApprovalCode}
+              onChange={(event) => setDiscountApprovalCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputMode="numeric"
+              autoFocus
+              placeholder="000000"
+              className="mt-4 w-full rounded-xl border border-line bg-surface px-3 py-3 text-center font-mono text-xl outline-none"
+            />
+            {discountApprovalError && <p className="mt-2 text-xs font-medium text-rose-600">{discountApprovalError}</p>}
+            <div className="mt-5 flex gap-2">
+              <button type="button" onClick={() => setDiscountApprovalOpen(false)} className="flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold">Cancel</button>
+              <button type="button" onClick={approveDiscountOverride} disabled={!/^\d{6}$/.test(discountApprovalCode)} className="btn-primary flex-1 disabled:opacity-50">Approve</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Tier picker modal */}
       {tierPickerProduct && (

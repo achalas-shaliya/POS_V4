@@ -6,6 +6,8 @@ import * as repo from './sales.repository';
 import * as invRepo from '../inventory/inventory.repository';
 import * as cashRepo from '../cash/cash.repository';
 import { recordCashFromPayment } from '../cash/cash.service';
+import jwt from 'jsonwebtoken';
+import { env } from '../../config/env';
 import type {
   CheckoutInput,
   VoidSaleInput,
@@ -103,6 +105,13 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
 
     const unitPrice = line.unitPrice ?? tierSellingPrice ?? Number(dbItem.sellingPrice);
     const discount = line.discount ?? 0;
+    const maxAllowedPerUnit = Number(dbItem.discountPrice ?? 0);
+    if (discount > unitPrice * line.quantity) {
+      throw new AppError(
+        `Discount exceeds the line subtotal for "${dbItem.name}"`,
+        400,
+      );
+    }
     if (discount > unitPrice) {
       throw new AppError(
         `Discount (${discount}) exceeds unit price (${unitPrice}) for "${dbItem.name}"`,
@@ -119,6 +128,42 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
       tierId: line.tierId,
     };
   });
+
+  const requiresOverride = lineItems.some((line) => {
+    const dbItem = itemMap.get(line.itemId)!;
+    return line.discount > Number(dbItem.discountPrice ?? 0) * line.quantity;
+  });
+  if (requiresOverride) {
+    if (!data.discountApprovalToken) {
+      throw new AppError('Manager authenticator approval is required for this discount', 400);
+    }
+    if (!env.JWT_SECRET) {
+      throw new AppError('JWT secret is not configured', 500);
+    }
+    try {
+      const approval = jwt.verify(data.discountApprovalToken, env.JWT_SECRET) as {
+        purpose?: string;
+        approverId?: string;
+      };
+      if (approval.purpose !== 'DISCOUNT_OVERRIDE' || !approval.approverId) {
+        throw new AppError('Invalid discount approval', 401);
+      }
+      const approver = await prisma.user.findUnique({
+        where: { id: approval.approverId },
+        select: { isActive: true, totpEnabled: true, role: { select: { name: true } } },
+      });
+      if (
+        !approver?.isActive ||
+        !approver.totpEnabled ||
+        (approver.role.name !== 'MANAGER' && approver.role.name !== 'SUPER_ADMIN')
+      ) {
+        throw new AppError('Discount approver is not authorized', 403);
+      }
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError('Discount approval is invalid or expired', 401);
+    }
+  }
 
   // ── 4. Compute sale totals ────────────────────────────────────────────────
   const subtotal = lineItems.reduce((acc, l) => acc + l.subtotal, 0);

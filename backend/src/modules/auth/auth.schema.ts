@@ -45,6 +45,11 @@ export const updateUserSchema = z.object({
 // ---------------------------------------------------------------------------
 // Change own password
 // ---------------------------------------------------------------------------
+export const verifyTotpSchema = z.object({
+  code: z.string().regex(/^\d{6}$/, 'Authenticator code must be 6 digits'),
+  purpose: z.enum(['DISCOUNT_OVERRIDE']).default('DISCOUNT_OVERRIDE'),
+});
+
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, 'Current password is required'),
@@ -103,6 +108,7 @@ export type RefreshTokenInput = z.infer<typeof refreshTokenSchema>;
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+export type VerifyTotpInput = z.infer<typeof verifyTotpSchema>;
 export type CreateRoleInput = z.infer<typeof createRoleSchema>;
 export type AssignPermissionsInput = z.infer<typeof assignPermissionsSchema>;
 export type CreateDeviceInput = z.infer<typeof createDeviceSchema>;

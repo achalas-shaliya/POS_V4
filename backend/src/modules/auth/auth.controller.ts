@@ -13,6 +13,7 @@ import type {
   AssignPermissionsInput,
   CreateDeviceInput,
   UpdateDeviceInput,
+  VerifyTotpInput,
 } from './auth.schema';
 
 // ---------------------------------------------------------------------------
@@ -70,6 +71,52 @@ export const getMe = async (
   } catch (err) {
     next(err);
   }
+};
+
+export const getTotpStatus = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const status = await service.getTotpStatus(req.user!.id);
+    sendSuccess(res, status, 'Authenticator status retrieved');
+  } catch (err) { next(err); }
+};
+
+export const setupTotp = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const setup = await service.setupTotp(req.user!.id);
+    sendSuccess(res, setup, 'Authenticator setup created');
+  } catch (err) { next(err); }
+};
+
+export const confirmTotp = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const input = req.body as VerifyTotpInput;
+    const result = await service.confirmTotp(req.user!.id, input.code);
+    sendSuccess(res, result, 'Authenticator enabled');
+  } catch (err) { next(err); }
+};
+
+export const approveDiscount = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const input = req.body as VerifyTotpInput;
+    const result = await service.createDiscountApproval(req.user!.id, input);
+    sendSuccess(res, result, 'Discount approved');
+  } catch (err) { next(err); }
 };
 
 export const changePassword = async (

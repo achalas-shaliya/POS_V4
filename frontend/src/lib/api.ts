@@ -695,6 +695,14 @@ export const api = {
   clearSession,
 
   getMe: () => request<AuthUser>("/auth/me"),
+  getTotpStatus: () =>
+    request<{ enabled: boolean; enrolledAt: string | null }>("/auth/me/totp"),
+  setupTotp: () =>
+    request<{ qrCode: string; secret: string; enabled: boolean }>("/auth/me/totp/setup", { method: "POST", body: "{}" }),
+  confirmTotp: (code: string) =>
+    request<{ enabled: boolean }>("/auth/me/totp/confirm", { method: "POST", body: JSON.stringify({ code, purpose: "DISCOUNT_OVERRIDE" }) }),
+  approveDiscount: (code: string) =>
+    request<{ approvalToken: string; expiresInSeconds: number }>("/auth/me/totp/approve-discount", { method: "POST", body: JSON.stringify({ code, purpose: "DISCOUNT_OVERRIDE" }) }),
 
   listDevices: (params?: { page?: number; limit?: number; search?: string }) =>
     requestPaginated<DeviceRecord>('/auth/devices', { page: 1, limit: 100, ...params }),
@@ -860,6 +868,7 @@ export const api = {
     customerId?: string;
     note?: string;
     discountAmt?: number;
+    discountApprovalToken?: string;
     items: { itemId: string; quantity: number; unitPrice?: number; discount?: number; tierId?: string }[];
     payments: { method: "CASH" | "CARD"; amount: number; reference?: string }[];
   }) => request<SaleReceipt>("/sales/checkout", { method: "POST", body: JSON.stringify(payload) }),

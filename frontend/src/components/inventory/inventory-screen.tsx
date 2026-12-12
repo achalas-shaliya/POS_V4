@@ -251,25 +251,44 @@ export function InventoryScreen() {
   });
 
   const loadStock = async (warehouseData: WarehouseRecord[], outletData: OutletRecord[]) => {
+    const pageSize = 500;
+
     const warehouseStockResponses = await Promise.all(
-      warehouseData.map(async (warehouse) => ({
-        warehouse,
-        response: await api.getWarehouseStock(warehouse.id, { page: 1, limit: 100 }),
-      })),
+      warehouseData.map(async (warehouse) => {
+        const rows: StockRow[] = [];
+        let page = 1;
+        let total = 0;
+        do {
+          const response = await api.getWarehouseStock(warehouse.id, { page, limit: pageSize });
+          rows.push(...response.data);
+          total = response.meta?.total ?? rows.length;
+          page += 1;
+        } while (rows.length < total);
+        return { warehouse, rows };
+      }),
     );
+
     const outletStockResponses = await Promise.all(
-      outletData.map(async (outlet) => ({
-        outlet,
-        response: await api.getOutletStock(outlet.id, { page: 1, limit: 100 }),
-      })),
+      outletData.map(async (outlet) => {
+        const rows: StockRow[] = [];
+        let page = 1;
+        let total = 0;
+        do {
+          const response = await api.getOutletStock(outlet.id, { page, limit: pageSize });
+          rows.push(...response.data);
+          total = response.meta?.total ?? rows.length;
+          page += 1;
+        } while (rows.length < total);
+        return { outlet, rows };
+      }),
     );
 
     const nextRows = [
-      ...warehouseStockResponses.flatMap(({ warehouse, response }) =>
-        response.data.map((row) => toTableRow(row, "WAREHOUSE", warehouse.id, warehouse.name)),
+      ...warehouseStockResponses.flatMap(({ warehouse, rows }) =>
+        rows.map((row) => toTableRow(row, "WAREHOUSE", warehouse.id, warehouse.name)),
       ),
-      ...outletStockResponses.flatMap(({ outlet, response }) =>
-        response.data.map((row) => toTableRow(row, "OUTLET", outlet.id, outlet.name)),
+      ...outletStockResponses.flatMap(({ outlet, rows }) =>
+        rows.map((row) => toTableRow(row, "OUTLET", outlet.id, outlet.name)),
       ),
     ];
     setRows(nextRows);

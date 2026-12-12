@@ -69,6 +69,9 @@ export function AdminScreen() {
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [auditSearch, setAuditSearch] = useState("");
   const [auditLoading, setAuditLoading] = useState(false);
+  const [totpStatus, setTotpStatus] = useState<{ enabled: boolean; enrolledAt: string | null } | null>(null);
+  const [totpSetup, setTotpSetup] = useState<{ qrCode: string; secret: string; enabled: boolean } | null>(null);
+  const [totpCode, setTotpCode] = useState("");
   const [notificationConfig, setNotificationConfig] = useState<NotificationConfig | null>(null);
   const [notificationForm, setNotificationForm] = useState({
     isEnabled: false,
@@ -110,6 +113,13 @@ export function AdminScreen() {
       roleId: current.roleId || rolesResponse[0]?.id || "",
     }));
   };
+
+  useEffect(() => {
+    if (!sessionKey) return;
+    void api.getTotpStatus()
+      .then(setTotpStatus)
+      .catch(() => setTotpStatus(null));
+  }, [sessionKey]);
 
   useEffect(() => {
     if (activeTab !== "activity" || !sessionKey) return;
@@ -165,6 +175,34 @@ export function AdminScreen() {
       setMessage("User created.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create user");
+    }
+  };
+
+  const setupTotp = async () => {
+    try {
+      setError(null);
+      setMessage(null);
+      setTotpSetup(await api.setupTotp());
+      setTotpCode("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to set up authenticator");
+    }
+  };
+
+  const confirmTotp = async () => {
+    if (!/^\d{6}$/.test(totpCode)) {
+      setError("Enter the 6-digit authenticator code.");
+      return;
+    }
+    try {
+      setError(null);
+      await api.confirmTotp(totpCode);
+      setTotpSetup(null);
+      setTotpCode("");
+      setTotpStatus(await api.getTotpStatus());
+      setMessage("Authenticator enabled for discount approval.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to enable authenticator");
     }
   };
 
@@ -444,6 +482,41 @@ export function AdminScreen() {
       </div>
 
       {loading ? <p className="text-sm text-muted">Loading administration workspace...</p> : null}
+      {(session?.user?.role === "MANAGER" || session?.user?.role === "SUPER_ADMIN") && (
+        <div className="rounded-[24px] border border-line bg-white p-4 xl:shrink-0">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Google Authenticator</p>
+              <h3 className="mt-1 text-lg font-bold">Discount approval</h3>
+              <p className="mt-1 text-xs text-muted">
+                {totpStatus?.enabled ? "Authenticator is enabled for 6-digit discount approvals." : "Authenticator is not configured."}
+              </p>
+            </div>
+            {!totpStatus?.enabled && !totpSetup && (
+              <button type="button" onClick={setupTotp} className="btn-primary">Set up authenticator</button>
+            )}
+          </div>
+          {totpSetup && (
+            <div className="mt-4 grid gap-4 rounded-2xl bg-surface p-4 sm:grid-cols-[180px_1fr]">
+              <img src={totpSetup.qrCode} alt="Authenticator QR code" className="h-44 w-44 rounded-xl bg-white p-2" />
+              <div>
+                <p className="text-sm font-semibold">Scan in Google Authenticator</p>
+                <p className="mt-2 break-all rounded-xl border border-line bg-white px-3 py-2 font-mono text-xs text-muted">{totpSetup.secret}</p>
+                <label className="mt-3 block text-xs font-medium text-muted">6-digit code
+                  <input
+                    value={totpCode}
+                    onChange={(event) => setTotpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    inputMode="numeric"
+                    placeholder="000000"
+                    className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2.5 font-mono text-sm outline-none"
+                  />
+                </label>
+                <button type="button" onClick={confirmTotp} disabled={!/^\d{6}$/.test(totpCode)} className="btn-primary mt-3 disabled:opacity-50">Confirm setup</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
       {message ? <p className="text-sm font-medium text-emerald-700">{message}</p> : null}
 
