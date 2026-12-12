@@ -13,6 +13,7 @@ type Product = {
   itemId: string;
   name: string;
   sku: string;
+  barcode: string | null;
   price: number;
   discountPrice: number; // max allowed discount per unit
   stock: number;
@@ -33,6 +34,7 @@ const mapStockToProduct = (row: StockRow): Product => ({
   itemId: row.item.id,
   name: row.item.name,
   sku: row.item.sku,
+  barcode: row.item.barcode ?? null,
   price: Number(row.item.sellingPrice ?? 0),
   discountPrice: Number(row.item.discountPrice ?? 0),
   stock: row.quantity,
@@ -351,7 +353,9 @@ export function PosScreen() {
                 className="rounded-[24px] border border-line bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg active:scale-95"
               >
                 <div className="min-w-0">
-                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">{product.sku}</p>
+                  <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">
+                    Item Code: {product.sku}{product.barcode ? ` · Barcode: ${product.barcode}` : ""}
+                  </p>
                   <h3 className="mt-2 min-h-10 text-base font-semibold leading-snug break-words">{product.name}</h3>
                   <span className="mt-2 inline-block rounded-full bg-surface px-2 py-1 text-xs font-semibold text-muted">
                     {product.category}

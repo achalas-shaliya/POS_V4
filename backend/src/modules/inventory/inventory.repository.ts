@@ -39,6 +39,9 @@ export const findItemById = (id: string) =>
 export const findItemBySku = (sku: string) =>
   prisma.item.findUnique({ where: { sku } });
 
+export const findItemByBarcode = (barcode: string) =>
+  prisma.item.findUnique({ where: { barcode } });
+
 export const findItemsByIds = (ids: string[]) =>
   prisma.item.findMany({ where: { id: { in: ids } } });
 
@@ -62,6 +65,7 @@ export const listItems = async (
       OR: [
         { name: { contains: filters.search } },
         { sku: { contains: filters.search } },
+        { barcode: { contains: filters.search } },
       ],
     }),
   };
@@ -76,6 +80,7 @@ export const createItem = (data: CreateItemInput) =>
   prisma.item.create({
     data: {
       sku: data.sku,
+      barcode: data.barcode?.trim() || null,
       name: data.name,
       description: data.description,
       type: data.type,
@@ -83,7 +88,7 @@ export const createItem = (data: CreateItemInput) =>
       costPrice: data.costPrice,
       sellingPrice: data.sellingPrice,
       discountPrice: data.discountPrice ?? 0,
-      categoryId: data.categoryId,
+      categoryId: data.categoryId as string,
       brandId: data.brandId,
     },
     include: ITEM_BASE_INCLUDE,
@@ -94,6 +99,7 @@ export const updateItem = (id: string, data: UpdateItemInput) =>
     where: { id },
     data: {
       ...(data.sku !== undefined && { sku: data.sku }),
+      ...(data.barcode !== undefined && { barcode: data.barcode?.trim() || null }),
       ...(data.name !== undefined && { name: data.name }),
       ...(data.description !== undefined && { description: data.description }),
       ...(data.type !== undefined && { type: data.type }),
@@ -186,6 +192,7 @@ export const getWarehouseStock = (
         OR: [
           { name: { contains: filters.search } },
           { sku: { contains: filters.search } },
+          { barcode: { contains: filters.search } },
         ],
       },
     }),
@@ -247,6 +254,7 @@ export const getOutletStock = (
         OR: [
           { name: { contains: filters.search } },
           { sku: { contains: filters.search } },
+          { barcode: { contains: filters.search } },
         ],
       },
     }),

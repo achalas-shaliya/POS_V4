@@ -25,18 +25,61 @@ import { getPaginationArgs } from '../../shared/utils/pagination';
 // Items
 // ---------------------------------------------------------------------------
 
+const inferCategoryName = (itemName: string): string | null => {
+  const normalized = itemName.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+  if (/\b(back|rear)\s*cover|backcover/.test(normalized)) return 'BACKCOVERS';
+  if (/\b(tempered|temperd|tempre|screen\s*protector|guard)\b/.test(normalized)) return 'TEMPERDS';
+  if (/\b(display|dispaly|lcd|oled|touch\s*glass|screen)\b/.test(normalized)) return 'DISPLAY';
+  if (/\b(power\s*riban|power\s*ribbon|ribbon|flex|volume\s*key|power\s*key|button)\b/.test(normalized)) return 'CHARGING FLEX';
+  if (/\bouter\s*key\b/.test(normalized)) return 'OUT KEY';
+  if (/\b(charging\s*dock|charger\s*dock)\b/.test(normalized)) return 'CHARGER DOCK';
+  if (/\b(port|connector)\b/.test(normalized)) return 'CHARGER DOCK';
+  if (/\b(cam\s*glass|camera\s*glass)\b/.test(normalized)) return 'CAM GLASS';
+  if (/\b(camera|cam)\b/.test(normalized)) return 'CAM GLASS';
+  if (/\b(battery)\b/.test(normalized)) return 'BATTERYS';
+  if (/\b(speaker).*\b(repair)\b/.test(normalized)) return 'SPEAKER - REPAIR';
+  if (/\b(speaker|microphone|mic|spk)\b/.test(normalized)) return 'SPEAKERS';
+  if (/\b(power\s*bank|powerbank)\b/.test(normalized)) return 'POWER BANK';
+  if (/\b(car\s*charger)\b/.test(normalized)) return 'CAR CHARGER';
+  if (/\b(phone\s*charger|wall\s*charger)\b/.test(normalized)) return 'PHONE CHARGERS';
+  if (/\b(power\s*cable)\b/.test(normalized)) return 'POWER CABLE';
+  if (/\b(earbuds|earbud)\b/.test(normalized)) return 'EARBUDS';
+  if (/\b(earphones|earphone|headphone|head\s*set)\b/.test(normalized)) return 'EARPHONES';
+  if (/\bphone\b/.test(normalized) && !/phone\s*charger/.test(normalized)) return 'PHONES';
+  if (/\b(cable|charging|usb|lightning|type\s*c|data\s*cable)\b/.test(normalized)) return 'CHARGING CABLES';
+  if (/\b(case|cover|backcover|back\s*cover)\b/.test(normalized)) return 'BACKCOVERS';
+
+  return null;
+};
+
 export const createItem = async (data: CreateItemInput) => {
   const existing = await repo.findItemBySku(data.sku);
-  if (existing) throw conflict(`SKU "${data.sku}" is already in use`);
+  if (existing) throw conflict(`Item Code/SKU "${data.sku}" is already in use`);
+
+  if (data.barcode) {
+    const barcodeTaken = await repo.findItemByBarcode(data.barcode);
+    if (barcodeTaken) throw conflict(`Barcode "${data.barcode}" is already in use`);
+  }
+
+  let resolvedCategoryId = data.categoryId;
+  if (!resolvedCategoryId) {
+    const inferredName = inferCategoryName(data.name);
+    if (inferredName) {
+      const inferredCategory = await repo.findCategoryByName(inferredName);
+      resolvedCategoryId = inferredCategory?.id;
+    }
+  }
+  if (!resolvedCategoryId) throw new AppError('Category could not be inferred. Please provide categoryId.', 400);
 
   const [category, brand] = await Promise.all([
-    repo.findCategoryById(data.categoryId),
+    repo.findCategoryById(resolvedCategoryId),
     data.brandId ? repo.findBrandById(data.brandId) : Promise.resolve(null),
   ]);
   if (!category) throw notFound('Category');
   if (data.brandId && !brand) throw notFound('Brand');
 
-  return repo.createItem(data);
+  return repo.createItem({ ...data, categoryId: resolvedCategoryId });
 };
 
 export const updateItem = async (id: string, data: UpdateItemInput) => {
@@ -45,7 +88,13 @@ export const updateItem = async (id: string, data: UpdateItemInput) => {
 
   if (data.sku && data.sku !== item.sku) {
     const skuTaken = await repo.findItemBySku(data.sku);
-    if (skuTaken) throw conflict(`SKU "${data.sku}" is already in use`);
+    if (skuTaken) throw conflict(`Item Code/SKU "${data.sku}" is already in use`);
+  }
+  if (data.barcode) {
+    const barcodeTaken = await repo.findItemByBarcode(data.barcode);
+    if (barcodeTaken && barcodeTaken.id !== id) {
+      throw conflict(`Barcode "${data.barcode}" is already in use`);
+    }
   }
   if (data.categoryId) {
     const cat = await repo.findCategoryById(data.categoryId);

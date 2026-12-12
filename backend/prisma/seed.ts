@@ -248,29 +248,32 @@ const categorySeeds: CategorySeed[] = [
   { name: 'Tools', description: 'Repair tools and equipment' },
   { name: 'Tablets', description: 'Tablet computers and accessories' },
   { name: 'Wearables', description: 'Smartwatches, bands and earbuds' },
-
-  // Accessories children
-  { name: 'Cases & Covers', description: 'Protective cases and covers', parentName: 'Accessories' },
-  { name: 'Screen Protectors', description: 'Tempered glass and film protectors', parentName: 'Accessories' },
-  { name: 'Chargers & Cables', description: 'Charging adapters and cables', parentName: 'Accessories' },
-  { name: 'Power Banks', description: 'Portable battery packs', parentName: 'Accessories' },
-  { name: 'Headphones & Earphones', description: 'Wired and wireless audio accessories', parentName: 'Accessories' },
-  { name: 'Mounts & Holders', description: 'Car mounts and phone holders', parentName: 'Accessories' },
-
-  // Spare Parts children
-  { name: 'Screens & Displays', description: 'LCD and OLED replacement screens', parentName: 'Spare Parts' },
-  { name: 'Batteries', description: 'Replacement batteries', parentName: 'Spare Parts' },
-  { name: 'Back Covers', description: 'Rear housing and back cover panels', parentName: 'Spare Parts' },
-  { name: 'Charging Ports', description: 'USB-C, Lightning, Micro-USB ports', parentName: 'Spare Parts' },
-  { name: 'Cameras', description: 'Front and rear camera modules', parentName: 'Spare Parts' },
-  { name: 'Speakers & Microphones', description: 'Loudspeaker and mic modules', parentName: 'Spare Parts' },
-  { name: 'Buttons & Flex Cables', description: 'Volume, power and home button flex assemblies', parentName: 'Spare Parts' },
-
-  // Tools children
-  { name: 'Screwdrivers', description: 'Precision screwdriver sets', parentName: 'Tools' },
-  { name: 'Opening Tools', description: 'Spudgers, picks and opening levers', parentName: 'Tools' },
-  { name: 'Soldering Equipment', description: 'Soldering irons, stations and flux', parentName: 'Tools' },
-  { name: 'Testing Equipment', description: 'Multimeters and diagnostic tools', parentName: 'Tools' },
+  { name: 'BACKCOVERS', description: 'Back covers and rear housings' },
+  { name: 'BATTERYS', description: 'Replacement batteries' },
+  { name: 'CAM GLASS', description: 'Camera glass and camera lenses' },
+  { name: 'CAR CHARGER', description: 'Vehicle chargers' },
+  { name: 'CHARGER DOCK', description: 'Charging docks and connector assemblies' },
+  { name: 'CHARGING CABLES', description: 'Charging and data cables' },
+  { name: 'CHARGING FLEX', description: 'Charging flex and ribbon assemblies' },
+  { name: 'DISPLAY', description: 'LCD and OLED displays' },
+  { name: 'EARBUDS', description: 'Wireless earbuds' },
+  { name: 'EARPHONES', description: 'Wired earphones' },
+  { name: 'HEAD SET', description: 'Headsets' },
+  { name: 'HEADPHONES', description: 'Headphones' },
+  { name: 'MEMORY CARDS', description: 'Memory cards' },
+  { name: 'OTG', description: 'OTG adapters and cables' },
+  { name: 'OTHER ITEMS', description: 'Miscellaneous items' },
+  { name: 'OUT KEY', description: 'Outer and volume keys' },
+  { name: 'PC SPEAKERS', description: 'Computer speakers' },
+  { name: 'PEN DRIVE', description: 'USB pen drives' },
+  { name: 'PHONE CHARGERS', description: 'Phone wall chargers' },
+  { name: 'PHONES', description: 'Mobile phones' },
+  { name: 'POWER BANK', description: 'Portable power banks' },
+  { name: 'POWER CABLE', description: 'Power cables' },
+  { name: 'SPEAKER - REPAIR', description: 'Speakers for repair' },
+  { name: 'SPEAKERS', description: 'Speakers' },
+  { name: 'TEMPERDS', description: 'Tempered glass and screen guards' },
+  { name: 'WATCH', description: 'Smart watches and watch accessories' },
 ];
 
 
@@ -279,13 +282,11 @@ const categorySeeds: CategorySeed[] = [
 // ---------------------------------------------------------------------------
 
 const warehouseSeeds = [
-  { name: 'Main Warehouse', address: '12 Industrial Ave, Unit 3' },
-  { name: 'Secondary Storage', address: '8 Commerce St, Block B' },
+  { name: 'Main Warehouse', address: 'Bulathsinhala' },
 ];
 
 const outletSeeds = [
-  { name: 'Main Store', address: '45 High Street, Ground Floor', phone: '+1555000100' },
-  { name: 'Mall Kiosk', address: 'City Mall, Level 2, Shop 21', phone: '+1555000101' },
+  { name: 'Sagara Mobile', address: 'Main street, Bulathsinhala', phone: '+1555000100' },
 ];
 
 // ---------------------------------------------------------------------------
@@ -300,45 +301,7 @@ type StockSeed = {
 };
 
 const stockSeeds: StockSeed[] = [
-  // Accessories — higher turnover, larger stock
-  { sku: 'ACC-CASE-APL-001', warehouseQty: 40, outletQty: 15, minQuantity: 5 },
-  { sku: 'ACC-CASE-SAM-001', warehouseQty: 40, outletQty: 15, minQuantity: 5 },
-  { sku: 'ACC-CASE-GEN-001', warehouseQty: 60, outletQty: 20, minQuantity: 8 },
-  { sku: 'ACC-SP-APL-001',   warehouseQty: 50, outletQty: 20, minQuantity: 8 },
-  { sku: 'ACC-SP-SAM-001',   warehouseQty: 50, outletQty: 20, minQuantity: 8 },
-  { sku: 'ACC-SP-GEN-001',   warehouseQty: 80, outletQty: 25, minQuantity: 10 },
-  { sku: 'ACC-CBL-GEN-001',  warehouseQty: 60, outletQty: 20, minQuantity: 8 },
-  { sku: 'ACC-CBL-APL-001',  warehouseQty: 30, outletQty: 12, minQuantity: 5 },
-  { sku: 'ACC-CHG-GEN-001',  warehouseQty: 30, outletQty: 10, minQuantity: 5 },
-  { sku: 'ACC-CHG-XMI-001',  warehouseQty: 20, outletQty: 8,  minQuantity: 3 },
-  { sku: 'ACC-PB-XMI-001',   warehouseQty: 20, outletQty: 6,  minQuantity: 3 },
-  { sku: 'ACC-PB-GEN-001',   warehouseQty: 15, outletQty: 5,  minQuantity: 2 },
-  { sku: 'ACC-HP-APL-001',   warehouseQty: 20, outletQty: 6,  minQuantity: 3 },
-  { sku: 'ACC-HP-XMI-001',   warehouseQty: 20, outletQty: 6,  minQuantity: 3 },
-
-  // Spare Parts — repair shop stock, moderate quantities
-  { sku: 'SP-SCR-APL-014',   warehouseQty: 10, outletQty: 3,  minQuantity: 2 },
-  { sku: 'SP-SCR-APL-015',   warehouseQty: 8,  outletQty: 2,  minQuantity: 2 },
-  { sku: 'SP-SCR-SAM-S23',   warehouseQty: 8,  outletQty: 2,  minQuantity: 2 },
-  { sku: 'SP-SCR-XMI-RN12',  warehouseQty: 12, outletQty: 4,  minQuantity: 2 },
-  { sku: 'SP-BAT-APL-014',   warehouseQty: 15, outletQty: 5,  minQuantity: 3 },
-  { sku: 'SP-BAT-APL-015',   warehouseQty: 12, outletQty: 4,  minQuantity: 3 },
-  { sku: 'SP-BAT-SAM-S23',   warehouseQty: 12, outletQty: 4,  minQuantity: 3 },
-  { sku: 'SP-BAT-XMI-RN12',  warehouseQty: 15, outletQty: 5,  minQuantity: 3 },
-  { sku: 'SP-PORT-APL-001',  warehouseQty: 20, outletQty: 5,  minQuantity: 3 },
-  { sku: 'SP-PORT-GEN-001',  warehouseQty: 20, outletQty: 5,  minQuantity: 3 },
-  { sku: 'SP-BACK-APL-014',  warehouseQty: 10, outletQty: 2,  minQuantity: 2 },
-  { sku: 'SP-BACK-SAM-S23',  warehouseQty: 10, outletQty: 2,  minQuantity: 2 },
-  { sku: 'SP-CAM-APL-014F',  warehouseQty: 8,  outletQty: 2,  minQuantity: 2 },
-  { sku: 'SP-CAM-SAM-S23R',  warehouseQty: 6,  outletQty: 1,  minQuantity: 1 },
-
-  // Tools — low quantities, kept in warehouse only / small outlet display
-  { sku: 'TL-SCRW-GEN-001',  warehouseQty: 10, outletQty: 3,  minQuantity: 2 },
-  { sku: 'TL-OPN-GEN-001',   warehouseQty: 10, outletQty: 3,  minQuantity: 2 },
-  { sku: 'TL-OPN-GEN-002',   warehouseQty: 8,  outletQty: 2,  minQuantity: 2 },
-  { sku: 'TL-SOL-GEN-001',   warehouseQty: 5,  outletQty: 1,  minQuantity: 1 },
-  { sku: 'TL-SOL-GEN-002',   warehouseQty: 15, outletQty: 3,  minQuantity: 3 },
-  { sku: 'TL-TEST-GEN-001',  warehouseQty: 5,  outletQty: 1,  minQuantity: 1 },
+  
 ];
 
 const userSeeds: UserSeed[] = [

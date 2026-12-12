@@ -21,6 +21,7 @@ type UnitType = "PIECE" | "BOX" | "SET" | "PAIR";
 
 type CreateItemForm = {
   sku: string;
+  barcode: string;
   name: string;
   description: string;
   type: ItemType;
@@ -45,8 +46,43 @@ type CreateBrandForm = {
 const ITEM_TYPES: ItemType[] = ["ACCESSORY", "SPARE_PART", "TOOL"];
 const UNIT_TYPES: UnitType[] = ["PIECE", "BOX", "SET", "PAIR"];
 
+const inferCategoryId = (name: string, categories: CategoryRecord[]) => {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const ruleSets: Array<{ name: string; pattern: RegExp }> = [
+    { name: "BACKCOVERS", pattern: /\b(back|rear)\s*cover|backcover/ },
+    { name: "TEMPERDS", pattern: /\b(tempered|temperd|tempre|screen\s*protector|guard)\b/ },
+    { name: "DISPLAY", pattern: /\b(display|dispaly|lcd|oled|touch\s*glass|screen)\b/ },
+    { name: "OUT KEY", pattern: /\bouter\s*key\b/ },
+    { name: "CHARGING FLEX", pattern: /\b(power\s*riban|power\s*ribbon|ribbon|flex|volume\s*key|power\s*key|button)\b/ },
+    { name: "CHARGER DOCK", pattern: /\b(charging\s*dock|charger\s*dock)\b/ },
+    { name: "CHARGER DOCK", pattern: /\b(port|connector)\b/ },
+    { name: "CAM GLASS", pattern: /\b(cam\s*glass|camera\s*glass)\b/ },
+    { name: "CAM GLASS", pattern: /\b(camera|cam)\b/ },
+    { name: "BATTERYS", pattern: /\b(battery)\b/ },
+    { name: "SPEAKER - REPAIR", pattern: /\b(speaker).*\b(repair)\b/ },
+    { name: "SPEAKERS", pattern: /\b(speaker|microphone|mic|spk)\b/ },
+    { name: "POWER BANK", pattern: /\b(power\s*bank|powerbank)\b/ },
+    { name: "CAR CHARGER", pattern: /\b(car\s*charger)\b/ },
+    { name: "PHONE CHARGERS", pattern: /\b(phone\s*charger|wall\s*charger)\b/ },
+    { name: "POWER CABLE", pattern: /\b(power\s*cable)\b/ },
+    { name: "EARBUDS", pattern: /\b(earbuds|earbud)\b/ },
+    { name: "EARPHONES", pattern: /\b(earphones|earphone|headphone|head\s*set)\b/ },
+    { name: "PHONES", pattern: /\bphone\b/ },
+    { name: "CHARGING CABLES", pattern: /\b(cable|charging|usb|lightning|type\s*c|data\s*cable)\b/ },
+    { name: "BACKCOVERS", pattern: /\b(case|cover|backcover|back\s*cover)\b/ },
+  ];
+
+  for (const rule of ruleSets) {
+    if (rule.pattern.test(normalized)) {
+      return categories.find((category) => category.name === rule.name)?.id ?? "";
+    }
+  }
+  return "";
+};
+
 const EMPTY_CREATE_ITEM_FORM: CreateItemForm = {
   sku: "",
+  barcode: "",
   name: "",
   description: "",
   type: "ACCESSORY",
@@ -72,6 +108,7 @@ type TableRow = {
   id: string;
   itemId: string;
   sku: string;
+  barcode: string | null;
   name: string;
   category: string;
   locationType: "WAREHOUSE" | "OUTLET";
@@ -90,6 +127,7 @@ const toTableRow = (
   id: row.id,
   itemId: row.item.id,
   sku: row.item.sku,
+  barcode: row.item.barcode ?? null,
   name: row.item.name,
   category: row.item.category?.name ?? "General",
   locationType,
@@ -339,6 +377,7 @@ export function InventoryScreen() {
       setMessage(null);
       const created = await api.createItem({
         sku: createItemForm.sku.trim(),
+        barcode: createItemForm.barcode.trim() || null,
         name: createItemForm.name.trim(),
         description: createItemForm.description.trim() || undefined,
         type: createItemForm.type,
@@ -459,6 +498,7 @@ export function InventoryScreen() {
       .finally(() => setTiersLoading(false));
     setEditItemForm({
       sku: item.sku,
+      barcode: item.barcode ?? "",
       name: item.name,
       description: item.description ?? "",
       type: item.type ?? "ACCESSORY",
@@ -487,6 +527,7 @@ export function InventoryScreen() {
       setMessage(null);
       await api.updateItem(editingItemId, {
         sku: editItemForm.sku.trim(),
+        barcode: editItemForm.barcode.trim() || null,
         name: editItemForm.name.trim(),
         description: editItemForm.description.trim() || undefined,
         type: editItemForm.type,
@@ -575,15 +616,19 @@ export function InventoryScreen() {
     setNewRestockItemError(null);
     setCreateItemForm({
       ...EMPTY_CREATE_ITEM_FORM,
-      sku: addItemSearch.trim(),
+      barcode: addItemSearch.trim(),
       categoryId: categories[0]?.id ?? "",
     });
     setNewRestockItemOpen(true);
   };
 
   const createRestockItem = async () => {
-    const barcode = createItemForm.sku.trim();
-    const existing = items.find((item) => item.sku.toLowerCase() === barcode.toLowerCase());
+    const itemCode = createItemForm.sku.trim();
+    const barcode = createItemForm.barcode.trim();
+    const existing = items.find((item) =>
+      (barcode && item.barcode?.toLowerCase() === barcode.toLowerCase()) ||
+      (itemCode && item.sku.toLowerCase() === itemCode.toLowerCase()),
+    );
     if (existing) {
       setAddItemId(existing.id);
       setAddItemSearch(`${existing.name} (${existing.sku})`);
@@ -592,15 +637,16 @@ export function InventoryScreen() {
       setMessage(`Existing item found: ${existing.name} (${existing.sku}).`);
       return;
     }
-    if (!barcode || !createItemForm.name.trim() || !createItemForm.categoryId) {
-      setNewRestockItemError("Barcode/SKU, item name, and category are required.");
+    if (!itemCode || !createItemForm.name.trim() || !createItemForm.categoryId) {
+      setNewRestockItemError("Item Code/SKU, item name, and category are required.");
       return;
     }
     setCreatingItem(true);
     setNewRestockItemError(null);
     try {
       const created = await api.createItem({
-        sku: barcode,
+        sku: itemCode,
+        barcode: barcode || null,
         name: createItemForm.name.trim(),
         description: createItemForm.description.trim() || undefined,
         type: createItemForm.type,
@@ -1001,7 +1047,7 @@ export function InventoryScreen() {
                   <table className="min-w-full divide-y divide-line text-sm">
                     <thead className="bg-surface text-left text-muted">
                       <tr>
-                        <th className="px-4 py-3 font-medium">SKU / Item</th>
+                        <th className="px-4 py-3 font-medium">Item Code / Barcode / Item</th>
                         <th className="px-4 py-3 font-medium">Location</th>
                         <th className="px-4 py-3 font-medium">Type</th>
                         <th className="px-4 py-3 font-medium">Qty</th>
@@ -1018,7 +1064,9 @@ export function InventoryScreen() {
                             <td className="px-4 py-3">
                               <div>
                                 <p className="font-semibold text-ink">{row.name}</p>
-                                <p className="mt-1 font-mono text-xs uppercase tracking-[0.14em] text-muted">{row.sku} • {row.category}</p>
+                                <p className="mt-1 font-mono text-xs uppercase tracking-[0.14em] text-muted">
+                                  Item Code: {row.sku}{row.barcode ? ` • Barcode: ${row.barcode}` : ""} • {row.category}
+                                </p>
                               </div>
                             </td>
                             <td className="px-4 py-3 text-muted">{row.locationName}</td>
@@ -1094,16 +1142,30 @@ export function InventoryScreen() {
                   </div>
                   <div className="mt-5 space-y-3">
                     <div>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">SKU</p>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item Code / SKU</p>
                       <input value={editItemForm.sku}
                         onChange={(e) => setEditItemForm((f) => ({ ...f, sku: e.target.value }))}
                         placeholder="SKU"
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" />
                     </div>
                     <div>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Barcode</p>
+                      <input value={editItemForm.barcode}
+                        onChange={(e) => setEditItemForm((f) => ({ ...f, barcode: e.target.value }))}
+                        placeholder="Barcode"
+                        className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" />
+                    </div>
+                    <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item name</p>
                       <input value={editItemForm.name}
-                        onChange={(e) => setEditItemForm((f) => ({ ...f, name: e.target.value }))}
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          setEditItemForm((current) => ({
+                            ...current,
+                            name,
+                            categoryId: current.categoryId || inferCategoryId(name, categories),
+                          }));
+                        }}
                         placeholder="Item name"
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" />
                     </div>
@@ -1318,7 +1380,7 @@ export function InventoryScreen() {
                   <h3 className="mt-1 text-xl font-bold">Add item to system</h3>
                   <div className="mt-5 space-y-3">
                     <div>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">SKU</p>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item Code / SKU</p>
                       <input
                         value={createItemForm.sku}
                         onChange={(event) =>
@@ -1329,12 +1391,28 @@ export function InventoryScreen() {
                       />
                     </div>
                     <div>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Barcode</p>
+                      <input
+                        value={createItemForm.barcode}
+                        onChange={(event) =>
+                          setCreateItemForm((current) => ({ ...current, barcode: event.target.value }))
+                        }
+                        placeholder="Barcode"
+                        className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
+                      />
+                    </div>
+                    <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item name</p>
                       <input
                         value={createItemForm.name}
-                        onChange={(event) =>
-                          setCreateItemForm((current) => ({ ...current, name: event.target.value }))
-                        }
+                        onChange={(event) => {
+                          const name = event.target.value;
+                          setCreateItemForm((current) => ({
+                            ...current,
+                            name,
+                            categoryId: inferCategoryId(name, categories) || current.categoryId,
+                          }));
+                        }}
                         placeholder="Item name"
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
                       />
@@ -1687,7 +1765,7 @@ export function InventoryScreen() {
                   {addItemOpen && (() => {
                     const q = addItemSearch.trim().toLowerCase();
                     const filtered = q
-                      ? items.filter((it) => it.name.toLowerCase().includes(q) || it.sku.toLowerCase().includes(q))
+                      ? items.filter((it) => it.name.toLowerCase().includes(q) || it.sku.toLowerCase().includes(q) || it.barcode?.toLowerCase().includes(q))
                       : items;
                     const totalQty = rows.reduce<Record<string, number>>((acc, r) => {
                       acc[r.itemId] = (acc[r.itemId] ?? 0) + r.quantity;
@@ -1721,7 +1799,7 @@ export function InventoryScreen() {
                               >
                                 <div className="min-w-0">
                                   <span className="font-medium">{it.name}</span>
-                                  <span className="ml-2 font-mono text-xs text-muted">{it.sku}</span>
+                                  <span className="ml-2 font-mono text-xs text-muted">{it.sku}{it.barcode ? ` · ${it.barcode}` : ""}</span>
                                 </div>
                                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
                                   qty === 0 ? "bg-gray-100 text-gray-500" :
@@ -1919,11 +1997,21 @@ export function InventoryScreen() {
               <button type="button" onClick={() => setNewRestockItemOpen(false)} className="h-8 w-8 rounded-lg border border-line text-muted">×</button>
             </div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              <label className="text-xs font-medium text-muted sm:col-span-2">Barcode / SKU
+              <label className="text-xs font-medium text-muted">Item Code / SKU
                 <input value={createItemForm.sku} onChange={(e) => setCreateItemForm((current) => ({ ...current, sku: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
               </label>
+              <label className="text-xs font-medium text-muted">Barcode
+                <input value={createItemForm.barcode} onChange={(e) => setCreateItemForm((current) => ({ ...current, barcode: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+              </label>
               <label className="text-xs font-medium text-muted sm:col-span-2">Item name
-                <input value={createItemForm.name} onChange={(e) => setCreateItemForm((current) => ({ ...current, name: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+                <input value={createItemForm.name} onChange={(e) => {
+                  const name = e.target.value;
+                  setCreateItemForm((current) => ({
+                    ...current,
+                    name,
+                    categoryId: inferCategoryId(name, categories) || current.categoryId,
+                  }));
+                }} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
               </label>
               <label className="text-xs font-medium text-muted">Category
                 <select value={createItemForm.categoryId} onChange={(e) => setCreateItemForm((current) => ({ ...current, categoryId: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none">

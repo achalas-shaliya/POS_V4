@@ -6,6 +6,7 @@ import { paginationSchema } from '../../shared/utils/pagination';
 // ---------------------------------------------------------------------------
 export const createItemSchema = z.object({
   sku: z.string().min(1).max(50),
+  barcode: z.string().trim().min(1).max(100).optional().nullable(),
   name: z.string().min(1).max(150),
   description: z.string().max(1000).optional(),
   type: z.enum(['ACCESSORY', 'SPARE_PART', 'TOOL']).default('ACCESSORY'),
@@ -13,7 +14,7 @@ export const createItemSchema = z.object({
   costPrice: z.number().nonnegative(),
   sellingPrice: z.number().nonnegative(),
   discountPrice: z.number().min(0).default(0),
-  categoryId: z.string().uuid(),
+  categoryId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
 });
 

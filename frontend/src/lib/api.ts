@@ -132,6 +132,7 @@ export type BrandRecord = {
 export type ItemRecord = {
   id: string;
   sku: string;
+  barcode?: string | null;
   name: string;
   description?: string | null;
   type?: "ACCESSORY" | "SPARE_PART" | "TOOL";
@@ -790,6 +791,7 @@ export const api = {
     request<BrandRecord>("/inventory/brands", { method: "POST", body: JSON.stringify(payload) }),
   createItem: (payload: {
     sku: string;
+    barcode?: string | null;
     name: string;
     description?: string;
     type?: "ACCESSORY" | "SPARE_PART" | "TOOL";
@@ -802,6 +804,7 @@ export const api = {
   }) => request<ItemRecord>("/inventory/items", { method: "POST", body: JSON.stringify(payload) }),
   updateItem: (id: string, payload: {
     sku?: string;
+    barcode?: string | null;
     name?: string;
     description?: string;
     type?: "ACCESSORY" | "SPARE_PART" | "TOOL";
