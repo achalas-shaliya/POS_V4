@@ -11,6 +11,15 @@ interface ValidateSchemas {
   params?: ZodSchema;
 }
 
+function isParamsDictionary(value: unknown): value is Request['params'] {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((param) => typeof param === 'string')
+  );
+}
+
 // ---------------------------------------------------------------------------
 // validateRequest — Express middleware factory
 //
@@ -30,7 +39,11 @@ export const validateRequest =
         schemas.query.parse(req.query);
       }
       if (schemas.params) {
-        req.params = schemas.params.parse(req.params);
+        const params = schemas.params.parse(req.params);
+        if (!isParamsDictionary(params)) {
+          throw new TypeError('Validated route parameters must be string values');
+        }
+        req.params = params;
       }
       next();
     } catch (err) {
@@ -38,7 +51,7 @@ export const validateRequest =
         res.status(StatusCodes.UNPROCESSABLE_ENTITY).json({
           success: false,
           message: 'Validation failed',
-          errors: err.errors.map((e) => ({
+          errors: err.issues.map((e) => ({
             field: e.path.join('.'),
             message: e.message,
           })),
