@@ -15,14 +15,15 @@ import {
   verifyTotpSchema,
 } from './auth.schema';
 import * as ctrl from './auth.controller';
+import { authRateLimit, totpRateLimit } from '../../shared/middleware/rateLimit';
 
 const router = Router();
 
 // ---------------------------------------------------------------------------
 // Public auth endpoints
 // ---------------------------------------------------------------------------
-router.post('/login', validateRequest({ body: loginSchema }), ctrl.login);
-router.post('/refresh', validateRequest({ body: refreshTokenSchema }), ctrl.refresh);
+router.post('/login', authRateLimit, validateRequest({ body: loginSchema }), ctrl.login);
+router.post('/refresh', authRateLimit, validateRequest({ body: refreshTokenSchema }), ctrl.refresh);
 
 // ---------------------------------------------------------------------------
 // Protected — current user
@@ -31,8 +32,8 @@ router.post('/logout', authenticate, ctrl.logout);
 router.get('/me', authenticate, ctrl.getMe);
 router.get('/me/totp', authenticate, ctrl.getTotpStatus);
 router.post('/me/totp/setup', authenticate, ctrl.setupTotp);
-router.post('/me/totp/confirm', authenticate, validateRequest({ body: verifyTotpSchema }), ctrl.confirmTotp);
-router.post('/me/totp/approve-discount', authenticate, validateRequest({ body: verifyTotpSchema }), ctrl.approveDiscount);
+router.post('/me/totp/confirm', authenticate, totpRateLimit, validateRequest({ body: verifyTotpSchema }), ctrl.confirmTotp);
+router.post('/me/totp/approve-discount', authenticate, totpRateLimit, validateRequest({ body: verifyTotpSchema }), ctrl.approveDiscount);
 router.patch(
   '/me/password',
   authenticate,

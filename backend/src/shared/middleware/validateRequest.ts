@@ -30,7 +30,7 @@ export const validateRequest =
         schemas.query.parse(req.query);
       }
       if (schemas.params) {
-        req.params = schemas.params.parse(req.params);
+        Object.assign(req.params, schemas.params.parse(req.params));
       }
       next();
     } catch (err) {
@@ -38,7 +38,7 @@ export const validateRequest =
         res.status(StatusCodes.UNPROCESSABLE_ENTITY).json({
           success: false,
           message: 'Validation failed',
-          errors: err.errors.map((e) => ({
+          errors: err.issues.map((e) => ({
             field: e.path.join('.'),
             message: e.message,
           })),

@@ -22,10 +22,15 @@ import cashDrawerRouter from './modules/cash-drawer/cash-drawer.routes';
 import notificationsRouter from './modules/notifications/notifications.routes';
 import auditRouter from './modules/audit/audit.routes';
 import { auditMutation } from './shared/middleware/auditMutation';
+import { apiRateLimit } from './shared/middleware/rateLimit';
 import { registerSwagger } from './docs/swagger';
 import { initRepairRealtime, shutdownRepairRealtime } from './shared/realtime/repairRealtime';
 
 const app = express();
+
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 
 const normalizeOrigin = (value: string) => value.trim().toLowerCase().replace(/\/$/, '');
 
@@ -47,6 +52,7 @@ const allowedOrigins = new Set(
 // ---------------------------------------------------------------------------
 app.use(helmet());
 app.use(compression());
+app.use('/api/v1', apiRateLimit);
 app.use(
   cors({
     origin: (origin, callback) => {
