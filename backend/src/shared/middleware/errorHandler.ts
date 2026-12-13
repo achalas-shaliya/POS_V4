@@ -77,7 +77,7 @@ export const errorHandler = (
     res.status(StatusCodes.UNPROCESSABLE_ENTITY).json({
       success: false,
       message: 'Validation failed',
-      errors: err.issues.map((e) => ({
+      errors: err.errors.map((e) => ({
         field: e.path.join('.'),
         message: e.message,
       })),
