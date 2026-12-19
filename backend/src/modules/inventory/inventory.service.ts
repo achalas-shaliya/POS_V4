@@ -57,7 +57,7 @@ export const createItem = async (data: CreateItemInput) => {
   const existing = await repo.findItemBySku(data.sku);
   if (existing) throw conflict(`Item Code/SKU "${data.sku}" is already in use`);
 
-  if (data.barcode) {
+  if (data.barcode && data.barcode !== '0000') {
     const barcodeTaken = await repo.findItemByBarcode(data.barcode);
     if (barcodeTaken) throw conflict(`Barcode "${data.barcode}" is already in use`);
   }
@@ -90,7 +90,7 @@ export const updateItem = async (id: string, data: UpdateItemInput) => {
     const skuTaken = await repo.findItemBySku(data.sku);
     if (skuTaken) throw conflict(`Item Code/SKU "${data.sku}" is already in use`);
   }
-  if (data.barcode) {
+  if (data.barcode && data.barcode !== '0000') {
     const barcodeTaken = await repo.findItemByBarcode(data.barcode);
     if (barcodeTaken && barcodeTaken.id !== id) {
       throw conflict(`Barcode "${data.barcode}" is already in use`);

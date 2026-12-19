@@ -1,8 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type OutletRecord, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt } from "@/lib/api";
 import { ReceiptModal } from "./receipt-modal";
+import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
+import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -54,6 +57,17 @@ export function SalesHistoryScreen() {
   const [voidReason, setVoidReason] = useState("");
   const [voiding, setVoiding] = useState(false);
   const [voidError, setVoidError] = useState<string | null>(null);
+  const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useBarcodeScanner({
+    enabled: !!session,
+    targetRef: searchInputRef,
+    onScan: (code) => {
+      setSearch(code);
+      setPage(1);
+    },
+  });
 
   // ---------------------------------------------------------------------------
   // Load
@@ -183,13 +197,19 @@ export function SalesHistoryScreen() {
             <button type="button" onClick={() => setBillType("POS")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "POS" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>POS bills</button>
             <button type="button" onClick={() => setBillType("REPAIR")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "REPAIR" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Repair bills</button>
           </div>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            placeholder="Search by receipt #, customer name/phone, or cashier…"
-            className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-          />
+          <div className="relative">
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              placeholder="Search by receipt #, customer name/phone, cashier, or scan bill barcode…"
+              className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
+            />
+            <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+              <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan POS or repair bill" />
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             <select
               value={outletId}
@@ -517,6 +537,16 @@ export function SalesHistoryScreen() {
       <ReceiptModal
         receipt={reprintReceipt}
         onClose={() => setReprintReceipt(null)}
+      />
+      <CameraBarcodeScannerModal
+        open={cameraScannerOpen}
+        onClose={() => setCameraScannerOpen(false)}
+        onDetected={(code) => {
+          setSearch(code);
+          setPage(1);
+          searchInputRef.current?.focus();
+        }}
+        title="Scan POS or repair bill"
       />
     </div>
   );

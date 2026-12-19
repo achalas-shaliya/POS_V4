@@ -8,6 +8,9 @@ import {
   type TransferRecord,
   type WarehouseRecord,
 } from "@/lib/api";
+import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
+import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 
 type LocationType = "WAREHOUSE" | "OUTLET";
 
@@ -75,6 +78,17 @@ export function TransferScreen() {
   const [itemSearch, setItemSearch] = useState("");
   const [itemDropdownOpen, setItemDropdownOpen] = useState(false);
   const itemComboRef = useRef<HTMLDivElement>(null);
+  const itemSearchRef = useRef<HTMLInputElement>(null);
+  const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+
+  useBarcodeScanner({
+    enabled: !!session,
+    targetRef: itemSearchRef,
+    onScan: (code) => {
+      setItemSearch(code);
+      setItemDropdownOpen(true);
+    },
+  });
 
   // ── Basket (multi-item) ──────────────────────────────────────────────────
   const [basket, setBasket] = useState<BasketLine[]>([]);
@@ -132,7 +146,8 @@ export function TransferScreen() {
         ? items.filter(
             (i) =>
               i.name.toLowerCase().includes(itemSearch.toLowerCase()) ||
-              i.sku.toLowerCase().includes(itemSearch.toLowerCase()),
+              i.sku.toLowerCase().includes(itemSearch.toLowerCase()) ||
+              i.barcode?.toLowerCase().includes(itemSearch.toLowerCase()),
           )
         : items,
     [items, itemSearch],
@@ -526,14 +541,20 @@ export function TransferScreen() {
                 <div className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem_auto] items-start gap-2">
                   <div ref={itemComboRef} className="relative flex-1">
                     <span className="mb-1 block text-sm font-medium">Item</span>
+                    <div className="relative">
                     <input
+                      ref={itemSearchRef}
                       type="text"
-                      className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                      placeholder="Search by name or SKU…"
+                      className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
+                      placeholder="Search by name, SKU, or barcode…"
                       value={itemDropdownOpen ? itemSearch : (selectedPickerItem?.name ?? "")}
                       onFocus={() => { setItemSearch(""); setItemDropdownOpen(true); }}
                       onChange={(e) => { setItemSearch(e.target.value); setItemDropdownOpen(true); }}
                     />
+                    <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                      <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan transfer item barcode" />
+                    </div>
+                    </div>
                     {selectedPickerItem && !itemDropdownOpen && (() => {
                       const avail = sourceStock.get(selectedPickerItem.id) ?? 0;
                       return (
@@ -1041,6 +1062,16 @@ export function TransferScreen() {
           </section>
         </div>
       )}
+      <CameraBarcodeScannerModal
+        open={cameraScannerOpen}
+        onClose={() => setCameraScannerOpen(false)}
+        onDetected={(code) => {
+          setItemSearch(code);
+          setItemDropdownOpen(true);
+          itemSearchRef.current?.focus();
+        }}
+        title="Scan transfer item barcode"
+      />
     </div>
   );
 }

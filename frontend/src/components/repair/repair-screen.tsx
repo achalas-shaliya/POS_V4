@@ -13,6 +13,8 @@ import {
 } from "@/lib/api";
 import { subscribeRepairRealtime } from "@/lib/realtime";
 import Link from "next/link";
+import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
+import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 
 type RepairStatus = "PENDING" | "IN_PROGRESS" | "DONE" | "DELIVERED" | "CANCELLED";
 
@@ -80,6 +82,8 @@ export function RepairScreen() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [cameraScannerTarget, setCameraScannerTarget] = useState<"serial" | "part" | "job">("serial");
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentValues, setPaymentValues] = useState({ cash: "", card: "", mobile: "" });
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
@@ -271,7 +275,8 @@ export function RepairScreen() {
       partsCatalog.filter(
         (row) =>
           row.item.name.toLowerCase().includes(partSearch.toLowerCase()) ||
-          row.item.sku.toLowerCase().includes(partSearch.toLowerCase()),
+          row.item.sku.toLowerCase().includes(partSearch.toLowerCase()) ||
+          row.item.barcode?.toLowerCase().includes(partSearch.toLowerCase()),
       ),
     [partsCatalog, partSearch],
   );
@@ -575,7 +580,12 @@ export function RepairScreen() {
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm font-medium">Serial number</span>
-                <input value={form.serialNo} onChange={(event) => setForm((current) => ({ ...current, serialNo: event.target.value }))} className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" placeholder="Serial number" />
+                <div className="relative">
+                  <input value={form.serialNo} onChange={(event) => setForm((current) => ({ ...current, serialNo: event.target.value }))} className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none" placeholder="Serial number or barcode" />
+                  <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                    <BarcodeIconButton onClick={() => { setCameraScannerTarget("serial"); setCameraScannerOpen(true); }} label="Scan device serial barcode" />
+                  </div>
+                </div>
               </label>
               <label className="block md:max-w-[220px]">
                 <span className="mb-1 block text-sm font-medium">Labor cost</span>
@@ -621,12 +631,17 @@ export function RepairScreen() {
                   <option value="CANCELLED">Cancelled</option>
                 </select>
               </div>
-              <input
-                value={jobSearch}
-                onChange={(e) => setJobSearch(e.target.value)}
-                placeholder="Search job no., customer, phone, outlet, technician…"
-                className="mt-3 w-full rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm outline-none ring-brand/30 transition focus:ring"
-              />
+              <div className="relative mt-3">
+                <input
+                  value={jobSearch}
+                  onChange={(e) => setJobSearch(e.target.value)}
+                  placeholder="Search job no., customer, phone, outlet, technician, or scan job barcode…"
+                  className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring"
+                />
+                <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                  <BarcodeIconButton onClick={() => { setCameraScannerTarget("job"); setCameraScannerOpen(true); }} label="Scan repair job barcode" />
+                </div>
+              </div>
 
               <div className="mt-4 space-y-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
                 {visibleJobs.length === 0 ? (
@@ -780,14 +795,19 @@ export function RepairScreen() {
                   <div className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_100px_auto]">
                     <div ref={partComboRef} className="relative min-w-0">
                       <span className="mb-1 block text-sm font-medium">Part</span>
-                      <input
-                        type="text"
-                        className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
-                        placeholder="Search by name or SKU…"
-                        value={partDropdownOpen ? partSearch : (partsCatalog.find((row) => row.item.id === selectedPartId)?.item.name ?? "")}
-                        onFocus={() => { setPartSearch(""); setPartDropdownOpen(true); }}
-                        onChange={(e) => { setPartSearch(e.target.value); setPartDropdownOpen(true); }}
-                      />
+                      <div className="relative">
+                        <input
+                          type="text"
+                          className="w-full rounded-xl border border-line bg-white py-2.5 pl-3 pr-11 text-sm outline-none"
+                          placeholder="Search by name, SKU, or barcode…"
+                          value={partDropdownOpen ? partSearch : (partsCatalog.find((row) => row.item.id === selectedPartId)?.item.name ?? "")}
+                          onFocus={() => { setPartSearch(""); setPartDropdownOpen(true); }}
+                          onChange={(e) => { setPartSearch(e.target.value); setPartDropdownOpen(true); }}
+                        />
+                        <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                          <BarcodeIconButton onClick={() => { setCameraScannerTarget("part"); setCameraScannerOpen(true); }} label="Scan repair part barcode" />
+                        </div>
+                      </div>
                       {!partDropdownOpen && selectedPartId && (() => {
                         const row = partsCatalog.find((r) => r.item.id === selectedPartId);
                         if (!row) return null;
@@ -891,6 +911,33 @@ export function RepairScreen() {
       )}
     </div>
 
+    <CameraBarcodeScannerModal
+      open={cameraScannerOpen}
+      onClose={() => setCameraScannerOpen(false)}
+      onDetected={(code) => {
+        if (cameraScannerTarget === "serial") {
+          setForm((current) => ({ ...current, serialNo: code }));
+          return;
+        }
+        if (cameraScannerTarget === "job") {
+          setJobSearch(code);
+          return;
+        }
+
+        const match = partsCatalog.find((row) =>
+          row.item.barcode?.toLowerCase() === code.toLowerCase() ||
+          row.item.sku.toLowerCase() === code.toLowerCase()
+        );
+        if (match) {
+          setSelectedPartId(match.item.id);
+          setPartSearch(match.item.name);
+        } else {
+          setPartSearch(code);
+          setPartDropdownOpen(true);
+        }
+      }}
+      title={cameraScannerTarget === "serial" ? "Scan device serial" : cameraScannerTarget === "job" ? "Scan repair job barcode" : "Scan repair part barcode"}
+    />
     <PaymentModal
       open={paymentOpen}
       total={Math.max(0, selectedJobNet - Number(selectedJob?.advancePaid ?? 0))}

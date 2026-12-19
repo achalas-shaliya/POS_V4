@@ -107,7 +107,11 @@ const roleSeeds: RoleSeed[] = [
       'cash:read',
       'cash:update',
       'inventory:read',
+      'inventory:update',
+      'inventory:manage',
+      'repairs:create',
       'repairs:read',
+      'repairs:update',
     ],
   },
   {

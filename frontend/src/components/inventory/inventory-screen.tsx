@@ -15,6 +15,7 @@ import {
 } from "@/lib/api";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
+import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 
 type ItemType = "ACCESSORY" | "SPARE_PART" | "TOOL";
 type UnitType = "PIECE" | "BOX" | "SET" | "PAIR";
@@ -181,6 +182,7 @@ export function InventoryScreen() {
   const [activeTab, setActiveTab] = useState<"return-stock" | "stock" | "category" | "brand" | "restock">("stock");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [cameraScannerTarget, setCameraScannerTarget] = useState<"stock" | "edit-barcode" | "create-barcode" | "modal-barcode" | "restock-item">("stock");
   const stockSearchInputRef = useRef<HTMLInputElement | null>(null);
 
   const [returnStockRows, setReturnStockRows] = useState<ReturnStockRow[]>([]);
@@ -1051,14 +1053,12 @@ export function InventoryScreen() {
                   <h3 className="mt-1 text-xl font-bold">Live stock snapshot</h3>
                 </div>
                 <div className="flex flex-col gap-3 md:flex-row">
-                  <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm outline-none ring-brand/30 transition focus:ring md:w-72" />
-                  <button
-                    type="button"
-                    onClick={() => setCameraScannerOpen(true)}
-                    className="rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink transition hover:border-brand hover:text-brand"
-                  >
-                    Scan with camera
-                  </button>
+                  <div className="relative w-full md:w-72">
+                    <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring" />
+                    <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                      <BarcodeIconButton onClick={() => { setCameraScannerTarget("stock"); setCameraScannerOpen(true); }} label="Scan stock barcode" />
+                    </div>
+                  </div>
                   <select value={warehouseFilter} onChange={(event) => setWarehouseFilter(event.target.value)} className="rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm outline-none">
                     <option value="ALL">All locations</option>
                     {[...warehouses, ...outlets].map((location) => <option key={location.id} value={location.name}>{location.name}</option>)}
@@ -1185,10 +1185,15 @@ export function InventoryScreen() {
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Barcode</p>
-                      <input value={editItemForm.barcode}
-                        onChange={(e) => setEditItemForm((f) => ({ ...f, barcode: e.target.value }))}
-                        placeholder="Barcode"
-                        className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" />
+                      <div className="relative">
+                        <input value={editItemForm.barcode}
+                          onChange={(e) => setEditItemForm((f) => ({ ...f, barcode: e.target.value }))}
+                          placeholder="Barcode"
+                          className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none" />
+                        <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                          <BarcodeIconButton onClick={() => { setCameraScannerTarget("edit-barcode"); setCameraScannerOpen(true); }} label="Scan item barcode" />
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item name</p>
@@ -1427,14 +1432,19 @@ export function InventoryScreen() {
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Barcode</p>
-                      <input
-                        value={createItemForm.barcode}
-                        onChange={(event) =>
-                          setCreateItemForm((current) => ({ ...current, barcode: event.target.value }))
-                        }
-                        placeholder="Barcode"
-                        className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                      />
+                      <div className="relative">
+                        <input
+                          value={createItemForm.barcode}
+                          onChange={(event) =>
+                            setCreateItemForm((current) => ({ ...current, barcode: event.target.value }))
+                          }
+                          placeholder="Barcode"
+                          className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
+                        />
+                        <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                          <BarcodeIconButton onClick={() => { setCameraScannerTarget("create-barcode"); setCameraScannerOpen(true); }} label="Scan item barcode" />
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item name</p>
@@ -1788,15 +1798,20 @@ export function InventoryScreen() {
               <div className="mt-2 space-y-2">
                 {/* Searchable item combobox */}
                 <div className="relative">
-                  <input
-                    type="text"
-                    value={addItemSearch}
-                    onChange={(e) => { setAddItemSearch(e.target.value); setAddItemId(""); setAddItemOpen(true); }}
-                    onFocus={() => setAddItemOpen(true)}
-                    onBlur={() => setTimeout(() => setAddItemOpen(false), 150)}
-                    placeholder="Search items by name or SKU…"
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                  />
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={addItemSearch}
+                      onChange={(e) => { setAddItemSearch(e.target.value); setAddItemId(""); setAddItemOpen(true); }}
+                      onFocus={() => setAddItemOpen(true)}
+                      onBlur={() => setTimeout(() => setAddItemOpen(false), 150)}
+                      placeholder="Search items by name, SKU, or barcode…"
+                      className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
+                    />
+                    <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                      <BarcodeIconButton onClick={() => { setCameraScannerTarget("restock-item"); setCameraScannerOpen(true); }} label="Scan restock item barcode" />
+                    </div>
+                  </div>
                   {addItemOpen && (() => {
                     const q = addItemSearch.trim().toLowerCase();
                     const filtered = q
@@ -2036,7 +2051,12 @@ export function InventoryScreen() {
                 <input value={createItemForm.sku} onChange={(e) => setCreateItemForm((current) => ({ ...current, sku: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
               </label>
               <label className="text-xs font-medium text-muted">Barcode
-                <input value={createItemForm.barcode} onChange={(e) => setCreateItemForm((current) => ({ ...current, barcode: e.target.value }))} className="mt-1 w-full rounded-xl border border-line px-3 py-2.5 text-sm text-ink outline-none" />
+                <div className="relative mt-1">
+                  <input value={createItemForm.barcode} onChange={(e) => setCreateItemForm((current) => ({ ...current, barcode: e.target.value }))} className="w-full rounded-xl border border-line py-2.5 pl-3 pr-11 text-sm text-ink outline-none" />
+                  <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                    <BarcodeIconButton onClick={() => { setCameraScannerTarget("modal-barcode"); setCameraScannerOpen(true); }} label="Scan item barcode" />
+                  </div>
+                </div>
               </label>
               <label className="text-xs font-medium text-muted sm:col-span-2">Item name
                 <input value={createItemForm.name} onChange={(e) => {
@@ -2083,8 +2103,20 @@ export function InventoryScreen() {
         open={cameraScannerOpen}
         onClose={() => setCameraScannerOpen(false)}
         onDetected={(code) => {
-          setSearch(code);
-          stockSearchInputRef.current?.focus();
+          if (cameraScannerTarget === "edit-barcode") {
+            setEditItemForm((current) => ({ ...current, barcode: code }));
+          } else if (cameraScannerTarget === "create-barcode") {
+            setCreateItemForm((current) => ({ ...current, barcode: code }));
+          } else if (cameraScannerTarget === "modal-barcode") {
+            setCreateItemForm((current) => ({ ...current, barcode: code }));
+          } else if (cameraScannerTarget === "restock-item") {
+            setAddItemSearch(code);
+            setAddItemId("");
+            setAddItemOpen(true);
+          } else {
+            setSearch(code);
+            stockSearchInputRef.current?.focus();
+          }
         }}
         title="Scan stock barcode"
       />

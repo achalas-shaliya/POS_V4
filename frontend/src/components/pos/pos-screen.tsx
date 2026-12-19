@@ -7,6 +7,7 @@ import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { PaymentModal } from "./payment-modal";
 import { ReceiptModal } from "./receipt-modal";
+import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 
 type Product = {
   id: string;
@@ -69,6 +70,12 @@ export function PosScreen() {
   const [discountApprovalError, setDiscountApprovalError] = useState("");
   const [receipt, setReceipt] = useState<SaleReceipt | null>(null);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [barcodeConfirmProduct, setBarcodeConfirmProduct] = useState<Product | null>(null);
+  const [barcodeUpdateProduct, setBarcodeUpdateProduct] = useState<Product | null>(null);
+  const [barcodeUpdateValue, setBarcodeUpdateValue] = useState("");
+  const [barcodeUpdateError, setBarcodeUpdateError] = useState<string | null>(null);
+  const [barcodeUpdateSaving, setBarcodeUpdateSaving] = useState(false);
+  const [barcodeUpdateCameraOpen, setBarcodeUpdateCameraOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleBarcodeScan = useCallback((code: string) => {
@@ -168,6 +175,51 @@ export function PosScreen() {
       }
     } catch {
       addToCart(product);
+    }
+  };
+
+  const handleProductClick = (product: Product) => {
+    setCartOpen(true);
+    if (!product.barcode?.trim()) {
+      setBarcodeConfirmProduct(product);
+      return;
+    }
+    void handleAddProduct(product);
+  };
+
+  const openBarcodeUpdate = (product: Product) => {
+    setBarcodeConfirmProduct(null);
+    setBarcodeUpdateProduct(product);
+    setBarcodeUpdateValue("");
+    setBarcodeUpdateError(null);
+  };
+
+  const saveItemBarcode = async (barcode: string) => {
+    if (!barcodeUpdateProduct) return;
+    const normalizedBarcode = barcode.trim();
+    if (!normalizedBarcode) {
+      setBarcodeUpdateError("Enter a barcode or use 0000.");
+      return;
+    }
+
+    setBarcodeUpdateSaving(true);
+    setBarcodeUpdateError(null);
+    try {
+      const updated = await api.updateItem(barcodeUpdateProduct.itemId, { barcode: normalizedBarcode });
+      const updatedProduct = {
+        ...barcodeUpdateProduct,
+        barcode: updated.barcode ?? normalizedBarcode,
+      };
+      setProducts((current) => current.map((product) =>
+        product.itemId === barcodeUpdateProduct.itemId ? updatedProduct : product,
+      ));
+      setBarcodeUpdateProduct(null);
+      setBarcodeUpdateValue("");
+      await handleAddProduct(updatedProduct);
+    } catch (err) {
+      setBarcodeUpdateError(err instanceof Error ? err.message : "Failed to update barcode");
+    } finally {
+      setBarcodeUpdateSaving(false);
     }
   };
 
@@ -349,22 +401,18 @@ export function PosScreen() {
                   ))}
                 </select>
               </div>
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="Search products by name, SKU, category, or scan barcode"
-                className="w-full rounded-2xl border border-line bg-surface px-4 py-3 text-sm outline-none ring-brand/30 transition focus:ring"
-              />
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setCameraScannerOpen(true)}
-                  className="rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand"
-                >
-                  Scan with camera
-                </button>
+              <div className="relative">
+                <input
+                  ref={searchInputRef}
+                  type="text"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search products by name, SKU, category, or scan barcode"
+                  className="w-full rounded-2xl border border-line bg-surface py-3 pl-4 pr-12 text-sm outline-none ring-brand/30 transition focus:ring"
+                />
+                <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                  <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan item barcode" />
+                </div>
               </div>
             </div>
           </div>
@@ -380,7 +428,7 @@ export function PosScreen() {
               <button
                 key={product.id}
                 type="button"
-                onClick={() => { void handleAddProduct(product); setCartOpen(true); }}
+                onClick={() => handleProductClick(product)}
                 className="rounded-[24px] border border-line bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-brand hover:shadow-lg active:scale-95"
               >
                 <div className="min-w-0">
@@ -629,6 +677,100 @@ export function PosScreen() {
         onDetected={(code) => {
           setQuery(code);
           searchInputRef.current?.focus();
+        }}
+        title="Scan item barcode"
+      />
+
+      {barcodeConfirmProduct && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Missing barcode</p>
+            <h2 className="mt-1 text-lg font-bold">Update barcode for this item?</h2>
+            <p className="mt-2 text-sm text-muted">
+              <span className="font-semibold text-ink">{barcodeConfirmProduct.name}</span>
+              <span className="block mt-1">SKU: {barcodeConfirmProduct.sku}</span>
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const product = barcodeConfirmProduct;
+                  setBarcodeConfirmProduct(null);
+                  void handleAddProduct(product);
+                }}
+                className="flex-1 rounded-xl border border-line px-4 py-2.5 text-sm font-semibold"
+              >
+                No
+              </button>
+              <button type="button" onClick={() => openBarcodeUpdate(barcodeConfirmProduct)} className="btn-primary flex-1">Yes</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {barcodeUpdateProduct && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Item details</p>
+            <h2 className="mt-1 text-lg font-bold">Update barcode</h2>
+            <div className="mt-3 grid grid-cols-2 gap-2 rounded-2xl border border-line bg-surface p-3 text-sm">
+              <div><span className="block text-xs text-muted">Item</span><span className="font-semibold">{barcodeUpdateProduct.name}</span></div>
+              <div><span className="block text-xs text-muted">SKU</span><span className="font-mono font-semibold">{barcodeUpdateProduct.sku}</span></div>
+              <div><span className="block text-xs text-muted">Category</span><span>{barcodeUpdateProduct.category}</span></div>
+              <div><span className="block text-xs text-muted">Price</span><span className="font-semibold">{asMoney(barcodeUpdateProduct.price)}</span></div>
+            </div>
+
+            <label className="mt-4 block text-xs font-medium text-muted">Barcode</label>
+            <div className="relative mt-1">
+              <input
+                value={barcodeUpdateValue}
+                onChange={(event) => setBarcodeUpdateValue(event.target.value)}
+                placeholder="Scan or enter barcode"
+                autoFocus
+                className="w-full rounded-xl border border-line bg-surface py-3 pl-3 pr-12 text-sm outline-none"
+              />
+              <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                <BarcodeIconButton onClick={() => setBarcodeUpdateCameraOpen(true)} label="Scan item barcode" />
+              </div>
+            </div>
+            {barcodeUpdateError && <p className="mt-2 text-xs font-medium text-rose-600">{barcodeUpdateError}</p>}
+
+            <div className="mt-5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setBarcodeUpdateProduct(null)}
+                disabled={barcodeUpdateSaving}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveItemBarcode("0000")}
+                disabled={barcodeUpdateSaving}
+                className="rounded-xl border border-line px-4 py-2.5 text-sm font-semibold text-brand"
+              >
+                Use 0000
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => void saveItemBarcode(barcodeUpdateValue)}
+              disabled={barcodeUpdateSaving || !barcodeUpdateValue.trim()}
+              className="btn-primary mt-2 w-full disabled:opacity-50"
+            >
+              {barcodeUpdateSaving ? "Saving..." : "Save barcode"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <CameraBarcodeScannerModal
+        open={barcodeUpdateCameraOpen}
+        onClose={() => setBarcodeUpdateCameraOpen(false)}
+        onDetected={(code) => {
+          setBarcodeUpdateValue(code);
+          setBarcodeUpdateCameraOpen(false);
         }}
         title="Scan item barcode"
       />

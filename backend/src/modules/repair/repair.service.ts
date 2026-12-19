@@ -211,7 +211,8 @@ export const addPart = async (
   if (!item) throw notFound('Item');
   if (!item.isActive) throw new AppError('Item is inactive', 400);
 
-  const unitCost = input.unitCost ?? Number(item.costPrice);
+  const sellingPrice = Number(item.sellingPrice);
+  const unitCost = input.unitCost ?? Math.max(0, sellingPrice);
 
   const part = await prisma.$transaction(async (tx) => {
     // Validate + deduct stock

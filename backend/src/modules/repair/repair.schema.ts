@@ -70,7 +70,7 @@ export const updateStatusSchema = z.object({
 export const addPartSchema = z.object({
   itemId:   z.string().uuid(),
   quantity: z.number().int().positive(),
-  // Override cost price (defaults to item.costPrice)
+  // Override price (defaults to item selling price)
   unitCost: z.number().nonnegative().optional(),
 });
 

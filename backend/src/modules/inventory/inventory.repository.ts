@@ -40,7 +40,7 @@ export const findItemBySku = (sku: string) =>
   prisma.item.findUnique({ where: { sku } });
 
 export const findItemByBarcode = (barcode: string) =>
-  prisma.item.findUnique({ where: { barcode } });
+  prisma.item.findFirst({ where: { barcode } });
 
 export const findItemsByIds = (ids: string[]) =>
   prisma.item.findMany({ where: { id: { in: ids } } });

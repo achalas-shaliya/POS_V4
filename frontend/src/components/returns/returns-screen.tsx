@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type OutletRecord,
@@ -10,6 +10,9 @@ import {
   type ReturnSummary,
   type SaleReceipt,
 } from "@/lib/api";
+import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
+import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -73,6 +76,16 @@ export function ReturnsScreen() {
   // approve / reject note
   const [actionNote, setActionNote] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
+  const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
+  const [cameraScannerTarget, setCameraScannerTarget] = useState<"list" | "receipt">("list");
+  const listSearchRef = useRef<HTMLInputElement>(null);
+  const receiptSearchRef = useRef<HTMLInputElement>(null);
+
+  useBarcodeScanner({
+    enabled: !!session,
+    targetRef: receiptSearchRef,
+    onScan: (code) => setReceiptQuery(code),
+  });
 
   // ---------------------------------------------------------------------------
   // Load list
@@ -259,12 +272,18 @@ export function ReturnsScreen() {
             <h2 className="mt-0.5 text-xl font-bold">Return Requests</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search return #, receipt, outlet…"
-              className="rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm outline-none ring-brand/30 transition focus:ring w-56"
-            />
+            <div className="relative w-56">
+              <input
+                ref={listSearchRef}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search return #, receipt, outlet, or scan bill…"
+                className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring"
+              />
+              <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                <BarcodeIconButton onClick={() => { setCameraScannerTarget("list"); setCameraScannerOpen(true); }} label="Scan return or receipt bill" />
+              </div>
+            </div>
             <select
               value={locationFilter}
               onChange={(e) => setLocationFilter(e.target.value)}
@@ -367,13 +386,19 @@ export function ReturnsScreen() {
             <div>
               <label className="mb-1 block text-xs font-medium text-muted">Receipt Number</label>
               <div className="flex gap-2">
+                <div className="relative flex-1">
                 <input
+                  ref={receiptSearchRef}
                   value={receiptQuery}
                   onChange={(e) => setReceiptQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && lookupReceipt()}
                   placeholder="e.g. REC-20260411-000001"
-                  className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand"
+                  className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none focus:border-brand"
                 />
+                <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                  <BarcodeIconButton onClick={() => { setCameraScannerTarget("receipt"); setCameraScannerOpen(true); }} label="Scan receipt barcode" />
+                </div>
+                </div>
                 <button
                   type="button"
                   onClick={lookupReceipt}
@@ -574,6 +599,20 @@ export function ReturnsScreen() {
         )}
       </aside>
       </div>
+      <CameraBarcodeScannerModal
+        open={cameraScannerOpen}
+        onClose={() => setCameraScannerOpen(false)}
+        onDetected={(code) => {
+          if (cameraScannerTarget === "receipt") {
+            setReceiptQuery(code);
+            receiptSearchRef.current?.focus();
+          } else {
+            setSearch(code);
+            listSearchRef.current?.focus();
+          }
+        }}
+        title={cameraScannerTarget === "receipt" ? "Scan receipt barcode" : "Scan return or receipt bill"}
+      />
     </div>
   );
 }

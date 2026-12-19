@@ -53,6 +53,7 @@ export function AdminScreen() {
     description: "",
     permissionIds: [],
   });
+  const [editingRoleId, setEditingRoleId] = useState<string | null>(null);
   const [outletForm, setOutletForm] = useState<OutletForm>({
     name: "",
     address: "",
@@ -206,19 +207,39 @@ export function AdminScreen() {
     }
   };
 
-  const createRole = async () => {
+  const saveRole = async () => {
     if (!roleForm.name || !roleForm.description) return;
 
     try {
       setError(null);
       setMessage(null);
-      await api.createRole(roleForm);
+      if (editingRoleId) {
+        await api.assignRolePermissions(editingRoleId, roleForm.permissionIds);
+        setMessage("Role permissions updated.");
+      } else {
+        await api.createRole(roleForm);
+        setMessage("Role created.");
+      }
       await loadAdminData();
+      setEditingRoleId(null);
       setRoleForm({ name: "", description: "", permissionIds: [] });
-      setMessage("Role created.");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create role");
+      setError(err instanceof Error ? err.message : "Failed to save role");
     }
+  };
+
+  const startEditingRole = (role: Role) => {
+    setEditingRoleId(role.id);
+    setRoleForm({
+      name: role.name,
+      description: role.description ?? "",
+      permissionIds: (role.permissions ?? []).map((item) => item.permission.id),
+    });
+  };
+
+  const cancelEditingRole = () => {
+    setEditingRoleId(null);
+    setRoleForm({ name: "", description: "", permissionIds: [] });
   };
 
   const createOutlet = async () => {
@@ -313,6 +334,18 @@ export function AdminScreen() {
       setMessage("WhatsApp configuration saved.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save WhatsApp configuration");
+    }
+  };
+
+  const updateUserRole = async (user: UserRecord, roleId: string) => {
+    try {
+      setError(null);
+      setMessage(null);
+      await api.updateUser(user.id, { roleId });
+      await loadAdminData();
+      setMessage("User role updated.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update user role");
     }
   };
 
@@ -598,7 +631,17 @@ export function AdminScreen() {
                                 <p className="mt-1 text-xs text-muted">{user.email}</p>
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-muted">{user.role?.name ?? "Unassigned"}</td>
+                            <td className="px-4 py-3 text-muted">
+                              <select
+                                value={user.role?.id ?? ""}
+                                onChange={(event) => updateUserRole(user, event.target.value)}
+                                className="rounded-xl border border-line bg-white px-2.5 py-2 text-xs font-semibold text-ink outline-none"
+                              >
+                                {roles.map((role) => (
+                                  <option key={role.id} value={role.id}>{role.name}</option>
+                                ))}
+                              </select>
+                            </td>
                             <td className="px-4 py-3">
                               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${userStatusStyles[status]}`}>
                                 {status}
@@ -666,9 +709,16 @@ export function AdminScreen() {
                       </label>
                     ))}
                   </div>
-                  <button type="button" onClick={createRole} className="btn-primary w-full">
-                    Save role
-                  </button>
+                  <div className="flex gap-2">
+                    {editingRoleId && (
+                      <button type="button" onClick={cancelEditingRole} className="w-full rounded-xl border border-line px-3 py-2.5 text-sm font-semibold text-muted">
+                        Cancel
+                      </button>
+                    )}
+                    <button type="button" onClick={saveRole} className="btn-primary w-full">
+                      {editingRoleId ? "Save permissions" : "Save role"}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -682,9 +732,18 @@ export function AdminScreen() {
                           <h4 className="text-lg font-semibold">{role.name}</h4>
                           <p className="mt-1 text-sm text-muted">{role.description ?? "No description"}</p>
                         </div>
-                        <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand">
-                          {memberCount} members
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand">
+                            {memberCount} members
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => startEditingRole(role)}
+                            className="rounded-xl border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand hover:text-brand"
+                          >
+                            Edit permissions
+                          </button>
+                        </div>
                       </div>
                       <div className="mt-4 flex flex-wrap gap-2">
                         {(role.permissions ?? []).map((permission) => (
