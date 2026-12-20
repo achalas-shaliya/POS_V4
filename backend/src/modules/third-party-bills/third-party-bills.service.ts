@@ -1,6 +1,7 @@
 import { notFound } from '../../shared/middleware/errorHandler';
 import * as repo from './third-party-bills.repository';
 import type { CreateThirdPartyBillInput, ListThirdPartyBillsInput, VoidThirdPartyBillInput } from './third-party-bills.schema';
+import { enqueuePrintJob } from '../print/print.service';
 
 const createBillNo = () => {
   const now = new Date();
@@ -9,8 +10,11 @@ const createBillNo = () => {
   return `TPB-${date}-${suffix}`;
 };
 
-export const createThirdPartyBill = (cashierId: string, input: CreateThirdPartyBillInput) =>
-  repo.createThirdPartyBill({ ...input, billNo: createBillNo(), cashierId });
+export const createThirdPartyBill = async (cashierId: string, input: CreateThirdPartyBillInput) => {
+  const bill = await repo.createThirdPartyBill({ ...input, billNo: createBillNo(), cashierId });
+  await enqueuePrintJob({ billType: 'THIRD_PARTY', entityId: bill.id, billNo: bill.billNo, outletId: bill.outletId, requestedById: cashierId });
+  return bill;
+};
 
 export const listThirdPartyBills = async (input: ListThirdPartyBillsInput) => {
   const [data, total] = await repo.listThirdPartyBills(input);

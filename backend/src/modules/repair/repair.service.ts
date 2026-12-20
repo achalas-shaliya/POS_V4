@@ -6,6 +6,7 @@ import * as repo from './repair.repository';
 import * as invRepo from '../inventory/inventory.repository';
 import { recordCashFromPayment } from '../cash/cash.service';
 import { notifyRepairJobCreated, notifyRepairJobChanged } from '../../shared/realtime/repairRealtime';
+import { enqueuePrintJob } from '../print/print.service';
 import { ALLOWED_TRANSITIONS } from './repair.schema';
 import type {
   CreateRepairJobInput,
@@ -177,6 +178,16 @@ export const updateStatus = async (
       input.note,
     );
   });
+
+  if (newStatus === RepairStatus.DONE || newStatus === RepairStatus.DELIVERED) {
+    await enqueuePrintJob({
+      billType: 'REPAIR',
+      entityId: job.id,
+      billNo: job.jobNo,
+      outletId: job.outletId,
+      requestedById: userId,
+    });
+  }
 
   notifyRepairJobChanged({
     repairId: job.id,

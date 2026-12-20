@@ -6,6 +6,7 @@ import * as repo from './sales.repository';
 import * as invRepo from '../inventory/inventory.repository';
 import * as cashRepo from '../cash/cash.repository';
 import { recordCashFromPayment } from '../cash/cash.service';
+import { enqueuePrintJob } from '../print/print.service';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env';
 import type {
@@ -270,6 +271,14 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
       })),
     })),
   }, userId);
+
+  await enqueuePrintJob({
+    billType: 'POS',
+    entityId: sale.id,
+    billNo: sale.receiptNo,
+    outletId: data.outletId,
+    requestedById: userId,
+  });
 
   return sale;
 };

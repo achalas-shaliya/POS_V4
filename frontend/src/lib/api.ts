@@ -179,6 +179,19 @@ export type CustomerRecord = {
   email?: string | null;
 };
 
+export type PrintJobRecord = {
+  id: string;
+  billType: "POS" | "REPAIR" | "THIRD_PARTY";
+  entityId: string;
+  billNo: string;
+  status: "PENDING" | "PRINTED" | "CANCELLED";
+  outlet: { id: string; name: string };
+  requestedBy: { id: string; fullName: string };
+  printedBy?: { id: string; fullName: string } | null;
+  printedAt?: string | null;
+  createdAt: string;
+};
+
 export type ThirdPartyBillProvider = {
   id: string;
   name: string;
@@ -942,6 +955,12 @@ export const api = {
     request<ThirdPartyBillProvider>("/third-party-bills/providers", { method: "POST", body: JSON.stringify(payload) }),
   updateThirdPartyBillProvider: (id: string, payload: { name?: string; referenceLabel?: string; defaultFee?: number; sortOrder?: number; isActive?: boolean }) =>
     request<ThirdPartyBillProvider>(`/third-party-bills/providers/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  listPrintJobs: (status: "PENDING" | "PRINTED" | "CANCELLED" = "PENDING") =>
+    request<PrintJobRecord[]>(`/print-jobs?status=${status}`),
+  markPrintJobPrinted: (id: string) =>
+    request<PrintJobRecord>(`/print-jobs/${id}/printed`, { method: "POST", body: "{}" }),
+  cancelPrintJob: (id: string) =>
+    request<PrintJobRecord>(`/print-jobs/${id}/cancel`, { method: "POST", body: "{}" }),
   voidThirdPartyBill: (id: string, payload: { reason: string }) =>
     request<ThirdPartyBillRecord>(`/third-party-bills/${id}/void`, { method: "POST", body: JSON.stringify(payload) }),
 

@@ -15,9 +15,10 @@ const REPAIR_PRINT_FALLBACK_FEED_MM = 8;
 type RepairReceiptModalProps = {
   job: RepairJobDetail | null;
   onClose: () => void;
+  onPrinted?: () => void;
 };
 
-export function RepairReceiptModal({ job, onClose }: RepairReceiptModalProps) {
+export function RepairReceiptModal({ job, onClose, onPrinted }: RepairReceiptModalProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
@@ -81,7 +82,7 @@ export function RepairReceiptModal({ job, onClose }: RepairReceiptModalProps) {
           <div className="flex gap-3 border-t border-line px-6 py-4">
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => { window.print(); onPrinted?.(); }}
               className="btn-primary flex-1"
             >
               Print

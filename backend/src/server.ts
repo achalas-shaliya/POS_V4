@@ -22,6 +22,7 @@ import reportsRouter from './modules/reports/reports.routes';
 import cashDrawerRouter from './modules/cash-drawer/cash-drawer.routes';
 import notificationsRouter from './modules/notifications/notifications.routes';
 import auditRouter from './modules/audit/audit.routes';
+import printRouter from './modules/print/print.routes';
 import { auditMutation } from './shared/middleware/auditMutation';
 import { registerSwagger } from './docs/swagger';
 import { initRepairRealtime, shutdownRepairRealtime } from './shared/realtime/repairRealtime';
@@ -124,6 +125,7 @@ app.use('/api/v1/reports',    reportsRouter);
 app.use('/api/v1/cash-drawer', cashDrawerRouter);
 app.use('/api/v1/notifications', notificationsRouter);
 app.use('/api/v1/audit', auditRouter);
+app.use('/api/v1/print-jobs', printRouter);
 
 app.get('/api/v1', (_req, res) => {
   res.json({ message: 'POS API v1' });

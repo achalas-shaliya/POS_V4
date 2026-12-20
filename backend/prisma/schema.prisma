@@ -61,6 +61,8 @@ model User {
   returnsProcessed    SaleReturn[]         @relation("ReturnProcessedBy")
   thirdPartyBillsCreated ThirdPartyBill[]    @relation("ThirdPartyBillCreatedBy")
   thirdPartyBillsVoided  ThirdPartyBill[]    @relation("ThirdPartyBillVoidedBy")
+  printJobsRequested     PrintJob[]          @relation("PrintJobRequestedBy")
+  printJobsPrinted       PrintJob[]          @relation("PrintJobPrintedBy")
   auditLogs           AuditLog[]
 
   @@index([email])
@@ -177,6 +179,7 @@ model Outlet {
   cashRegisters CashRegister[]
   saleReturns      SaleReturn[]
   thirdPartyBills  ThirdPartyBill[]
+  printJobs        PrintJob[]
   devices          Device[]
 
   @@map("outlets")
@@ -412,6 +415,39 @@ enum SaleStatus {
 enum ThirdPartyBillStatus {
   COMPLETED
   VOIDED
+}
+
+enum PrintJobType {
+  POS
+  REPAIR
+  THIRD_PARTY
+}
+
+enum PrintJobStatus {
+  PENDING
+  PRINTED
+  CANCELLED
+}
+
+model PrintJob {
+  id        String         @id @default(uuid()) @db.VarChar(36)
+  billType  PrintJobType @map("bill_type")
+  entityId  String         @map("entity_id") @db.VarChar(36)
+  billNo    String         @map("bill_no") @db.VarChar(30)
+  status    PrintJobStatus @default(PENDING)
+  outletId  String         @map("outlet_id") @db.VarChar(36)
+  outlet    Outlet         @relation(fields: [outletId], references: [id])
+  requestedById String     @map("requested_by_id") @db.VarChar(36)
+  requestedBy   User       @relation("PrintJobRequestedBy", fields: [requestedById], references: [id])
+  printedById String?     @map("printed_by_id") @db.VarChar(36)
+  printedBy   User?       @relation("PrintJobPrintedBy", fields: [printedById], references: [id])
+  printedAt DateTime?     @map("printed_at")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@index([outletId, status])
+  @@map("print_jobs")
 }
 
 model ThirdPartyBillProvider {

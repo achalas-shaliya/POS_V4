@@ -15,15 +15,19 @@ const RECEIPT_PRINT_FALLBACK_FEED_MM = 8;
 interface ReceiptModalProps {
   receipt: SaleReceipt | null;
   onClose: () => void;
+  onPrinted?: () => void;
 }
 
-export function ReceiptModal({ receipt, onClose }: ReceiptModalProps) {
+export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => { setMounted(true); }, []);
 
   if (!receipt) return null;
 
-  const handlePrint = () => window.print();
+  const handlePrint = () => {
+    window.print();
+    onPrinted?.();
+  };
 
   const totalDiscount =
     receipt.items.reduce((sum, line) => sum + Number(line.discount), 0) +
