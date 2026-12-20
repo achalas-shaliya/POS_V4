@@ -101,6 +101,7 @@ const roleSeeds: RoleSeed[] = [
     permissionNames: [
       'sales:create',
       'sales:read',
+      'sales:manage',
       'payments:create',
       'payments:read',
       'cash:create',

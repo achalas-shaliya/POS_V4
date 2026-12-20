@@ -16,8 +16,8 @@ const router = Router();
 router.use(authenticate);
 
 router.get('/providers', authorize('sales:read'), providerCtrl.listProviders);
-router.post('/providers', authorize('sales:manage'), validateRequest({ body: createProviderSchema }), providerCtrl.createProvider);
-router.patch('/providers/:id', authorize('sales:manage'), validateRequest({ body: updateProviderSchema }), providerCtrl.updateProvider);
+router.post('/providers', authorize('users:update'), validateRequest({ body: createProviderSchema }), providerCtrl.createProvider);
+router.patch('/providers/:id', authorize('users:update'), validateRequest({ body: updateProviderSchema }), providerCtrl.updateProvider);
 router.post('/', authorize('sales:create'), validateRequest({ body: createThirdPartyBillSchema }), ctrl.createThirdPartyBill);
 router.get('/', authorize('sales:read'), validateRequest({ query: listThirdPartyBillsSchema }), ctrl.listThirdPartyBills);
 router.get('/:id', authorize('sales:read'), validateRequest({ params: thirdPartyBillIdSchema }), ctrl.getThirdPartyBill);
