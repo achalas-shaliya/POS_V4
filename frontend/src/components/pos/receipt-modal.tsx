@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
-import type { SaleReceipt } from "@/lib/api";
+import { api, type SaleReceipt } from "@/lib/api";
 
 const money = (v: number | string) => `Rs. ${Number(v).toFixed(2)}`;
 const THERMAL_ROLL_WIDTH_MM = 80;
@@ -20,9 +20,34 @@ interface ReceiptModalProps {
 
 export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [whatsappStatus, setWhatsappStatus] = useState<string | null>(null);
+  const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
   useEffect(() => { setMounted(true); }, []);
 
   if (!receipt) return null;
+
+  const sendWhatsapp = async () => {
+    if (!receipt.customer?.phone) {
+      setWhatsappStatus("Customer phone is not available.");
+      return;
+    }
+    setSendingWhatsapp(true);
+    setWhatsappStatus(null);
+    try {
+      await api.sendWhatsAppNotification({
+        recipientPhone: receipt.customer.phone,
+        type: "POS_BILL",
+        referenceType: "SALE",
+        referenceId: receipt.id,
+        message: `${receipt.outlet.name} - Sale Receipt\nReceipt: ${receipt.receiptNo}\nBarcode: ${receipt.receiptNo}\nView barcode: https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(receipt.receiptNo)}&code=Code128\nTotal: ${money(receipt.total)}\nThank you for your purchase!`,
+      });
+      setWhatsappStatus("WhatsApp message sent.");
+    } catch (err) {
+      setWhatsappStatus(err instanceof Error ? err.message : "Failed to send WhatsApp message.");
+    } finally {
+      setSendingWhatsapp(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
@@ -78,6 +103,7 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
           </div>
 
           {/* Actions */}
+          {whatsappStatus && <p className="px-6 pb-2 text-xs font-medium text-muted">{whatsappStatus}</p>}
           <div className="flex gap-3 border-t border-line px-6 py-4">
             <button
               type="button"
@@ -86,6 +112,11 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
             >
               Print
             </button>
+            {receipt.customer?.phone && (
+              <button type="button" onClick={sendWhatsapp} disabled={sendingWhatsapp} className="btn-secondary flex-1 disabled:opacity-50">
+                {sendingWhatsapp ? "Sending…" : "WhatsApp"}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

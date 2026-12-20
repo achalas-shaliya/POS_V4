@@ -29,6 +29,8 @@ export function ThirdPartyBillsScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
+  const [whatsappStatus, setWhatsappStatus] = useState<string | null>(null);
 
   const loadBills = useCallback(async () => {
     setLoading(true);
@@ -53,6 +55,29 @@ export function ThirdPartyBillsScreen() {
   }, []);
 
   useEffect(() => { void loadBills(); }, [loadBills]);
+
+  const sendThirdPartyWhatsapp = async () => {
+    if (!selectedBill?.customerPhone) {
+      setWhatsappStatus("Customer phone is not available.");
+      return;
+    }
+    setSendingWhatsapp(true);
+    setWhatsappStatus(null);
+    try {
+      await api.sendWhatsAppNotification({
+        recipientPhone: selectedBill.customerPhone,
+        type: "TEST",
+        referenceType: "THIRD_PARTY_BILL",
+        referenceId: selectedBill.id,
+        message: `Third-party Bill Payment\nBill: ${selectedBill.billNo}\nBarcode: ${selectedBill.billNo}\nView barcode: https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(selectedBill.billNo)}&code=Code128\nProvider: ${selectedBill.provider}\nCustomer: ${selectedBill.customerName ?? "—"}\nReference: ${selectedBill.accountRef ?? "—"}\nTotal: Rs. ${Number(selectedBill.totalAmount).toFixed(2)}\nThank you!`,
+      });
+      setWhatsappStatus("WhatsApp message sent.");
+    } catch (err) {
+      setWhatsappStatus(err instanceof Error ? err.message : "Failed to send WhatsApp message.");
+    } finally {
+      setSendingWhatsapp(false);
+    }
+  };
 
   const parsedBillAmount = Number(billAmount);
   const parsedFeeAmount = Number(feeAmount) || 0;
@@ -224,6 +249,12 @@ export function ThirdPartyBillsScreen() {
               <p><span className="text-muted">Method:</span> {selectedBill.method}</p>
               <p><span className="text-muted">Total:</span> {money(selectedBill.totalAmount)}</p>
             </div>
+            {whatsappStatus && <p className="mt-2 text-xs text-muted">{whatsappStatus}</p>}
+            {selectedBill.customerPhone && (
+              <button type="button" onClick={sendThirdPartyWhatsapp} disabled={sendingWhatsapp} className="btn-secondary mt-3 w-full disabled:opacity-50">
+                {sendingWhatsapp ? "Sending…" : "WhatsApp bill"}
+              </button>
+            )}
           </div>
         )}
       </section>

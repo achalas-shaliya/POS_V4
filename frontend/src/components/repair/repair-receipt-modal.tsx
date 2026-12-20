@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
-import type { RepairJobDetail } from "@/lib/api";
+import { api, type RepairJobDetail } from "@/lib/api";
 
 const money = (value: number) => `Rs. ${value.toFixed(2)}`;
 const THERMAL_ROLL_WIDTH_MM = 80;
@@ -20,6 +20,8 @@ type RepairReceiptModalProps = {
 
 export function RepairReceiptModal({ job, onClose, onPrinted }: RepairReceiptModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [whatsappStatus, setWhatsappStatus] = useState<string | null>(null);
+  const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
   useEffect(() => {
     setMounted(true);
   }, []);
@@ -44,6 +46,29 @@ export function RepairReceiptModal({ job, onClose, onPrinted }: RepairReceiptMod
   }, [job]);
 
   if (!job) return null;
+
+  const sendWhatsapp = async () => {
+    if (!job.customer?.phone) {
+      setWhatsappStatus("Customer phone is not available.");
+      return;
+    }
+    setSendingWhatsapp(true);
+    setWhatsappStatus(null);
+    try {
+      await api.sendWhatsAppNotification({
+        recipientPhone: job.customer.phone,
+        type: "REPAIR_STATUS",
+        referenceType: "REPAIR",
+        referenceId: job.id,
+        message: `${job.outlet?.name ?? "Repair Shop"} - Repair Receipt\nJob: ${job.jobNo}\nBarcode: ${job.jobNo}\nView barcode: https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(job.jobNo)}&code=Code128\nDevice: ${job.deviceBrand} ${job.deviceModel}\nTotal: Rs. ${summary.total.toFixed(2)}\nBalance: Rs. ${summary.balance.toFixed(2)}`,
+      });
+      setWhatsappStatus("WhatsApp message sent.");
+    } catch (err) {
+      setWhatsappStatus(err instanceof Error ? err.message : "Failed to send WhatsApp message.");
+    } finally {
+      setSendingWhatsapp(false);
+    }
+  };
 
   return (
     <>
@@ -79,6 +104,7 @@ export function RepairReceiptModal({ job, onClose, onPrinted }: RepairReceiptMod
             <RepairReceiptBody job={job} summary={summary} />
           </div>
 
+          {whatsappStatus && <p className="px-6 pb-2 text-xs font-medium text-muted">{whatsappStatus}</p>}
           <div className="flex gap-3 border-t border-line px-6 py-4">
             <button
               type="button"
@@ -87,6 +113,16 @@ export function RepairReceiptModal({ job, onClose, onPrinted }: RepairReceiptMod
             >
               Print
             </button>
+            {job.customer?.phone && (
+              <button
+                type="button"
+                onClick={sendWhatsapp}
+                disabled={sendingWhatsapp}
+                className="btn-secondary flex-1 disabled:opacity-50"
+              >
+                {sendingWhatsapp ? "Sending…" : "WhatsApp"}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}
