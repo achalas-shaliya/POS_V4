@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", permission: null },
   { href: "/dashboard/sales", label: "POS", permission: "sales:read" },
+  { href: "/dashboard/third-party-bills", label: "Third-Party Bills", permission: "sales:read" },
   { href: "/dashboard/sales-history", label: "Sales History", permission: "sales:read" },
   { href: "/dashboard/repairs", label: "Repairs", permission: "repairs:read" },
   { href: "/dashboard/inventory", label: "Inventory", permission: "inventory:read" },

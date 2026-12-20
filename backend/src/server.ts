@@ -12,6 +12,7 @@ import { errorHandler } from './shared/middleware/errorHandler';
 import authRouter from './modules/auth/auth.routes';
 import inventoryRouter from './modules/inventory/inventory.routes';
 import salesRouter from './modules/sales/sales.routes';
+import thirdPartyBillsRouter from './modules/third-party-bills/third-party-bills.routes';
 import repairRouter from './modules/repair/repair.routes';
 import paymentRouter from './modules/payment/payment.routes';
 import cashRouter from './modules/cash/cash.routes';
@@ -113,6 +114,7 @@ app.get('/health', async (_req: Request, res: Response) => {
 app.use('/api/v1/auth',      authRouter);
 app.use('/api/v1/inventory', inventoryRouter);
 app.use('/api/v1/sales',     salesRouter);
+app.use('/api/v1/third-party-bills', thirdPartyBillsRouter);
 app.use('/api/v1/repairs',   repairRouter);
 app.use('/api/v1/payments',  paymentRouter);
 app.use('/api/v1/cash',      cashRouter);

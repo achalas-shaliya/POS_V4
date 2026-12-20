@@ -179,6 +179,38 @@ export type CustomerRecord = {
   email?: string | null;
 };
 
+export type ThirdPartyBillProvider = {
+  id: string;
+  name: string;
+  referenceLabel: string;
+  defaultFee: number | string;
+  sortOrder: number;
+  isActive: boolean;
+};
+
+export type ThirdPartyBillRecord = {
+  id: string;
+  billNo: string;
+  status: "COMPLETED" | "VOIDED";
+  provider: string;
+  accountName?: string | null;
+  accountRef?: string | null;
+  referenceNo?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  billAmount: number | string;
+  feeAmount: number | string;
+  totalAmount: number | string;
+  method: "CASH" | "CARD";
+  note?: string | null;
+  voidedAt?: string | null;
+  voidReason?: string | null;
+  outlet: { id: string; name: string };
+  cashier: { id: string; fullName: string };
+  voidedBy?: { id: string; fullName: string } | null;
+  createdAt: string;
+};
+
 export type SaleReceipt = {
   id: string;
   receiptNo: string;
@@ -888,6 +920,30 @@ export const api = {
     request<SaleReceipt>(`/sales/${id}`),
   voidSale: (id: string, payload: { reason: string }) =>
     request<SaleReceipt>(`/sales/${id}/void`, { method: "POST", body: JSON.stringify(payload) }),
+  createThirdPartyBill: (payload: {
+    outletId: string;
+    provider: string;
+    accountName?: string;
+    accountRef?: string;
+    referenceNo?: string;
+    customerName?: string;
+    customerPhone?: string;
+    billAmount: number;
+    feeAmount: number;
+    method: "CASH" | "CARD";
+    note?: string;
+  }) => request<ThirdPartyBillRecord>("/third-party-bills", { method: "POST", body: JSON.stringify(payload) }),
+  listThirdPartyBills: (params: { page?: number; limit?: number; outletId?: string; provider?: string; status?: "COMPLETED" | "VOIDED"; search?: string; fromDate?: string; toDate?: string } = {}) =>
+    requestPaginated<ThirdPartyBillRecord>("/third-party-bills", { page: 1, limit: 30, ...params }),
+  getThirdPartyBill: (id: string) => request<ThirdPartyBillRecord>(`/third-party-bills/${id}`),
+  listThirdPartyBillProviders: (includeInactive = false) =>
+    request<ThirdPartyBillProvider[]>(`/third-party-bills/providers${includeInactive ? '?includeInactive=true' : ''}`),
+  createThirdPartyBillProvider: (payload: { name: string; referenceLabel: string; defaultFee: number; sortOrder: number; isActive: boolean }) =>
+    request<ThirdPartyBillProvider>("/third-party-bills/providers", { method: "POST", body: JSON.stringify(payload) }),
+  updateThirdPartyBillProvider: (id: string, payload: { name?: string; referenceLabel?: string; defaultFee?: number; sortOrder?: number; isActive?: boolean }) =>
+    request<ThirdPartyBillProvider>(`/third-party-bills/providers/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
+  voidThirdPartyBill: (id: string, payload: { reason: string }) =>
+    request<ThirdPartyBillRecord>(`/third-party-bills/${id}/void`, { method: "POST", body: JSON.stringify(payload) }),
 
   // ---------------------------------------------------------------------------
   // Returns / Refunds / Warranty Claims

@@ -537,6 +537,20 @@ async function main() {
     const allItemRecords = await prisma.item.findMany({ select: { id: true, sku: true } });
     const itemIdBySku = new Map(allItemRecords.map((i) => [i.sku, i.id]));
 
+    console.log('Seeding third-party bill providers...');
+    for (const [sortOrder, provider] of [
+      { name: 'Dialog', referenceLabel: 'Connection / account number', defaultFee: 0 },
+      { name: 'Mobitel', referenceLabel: 'Mobile / account number', defaultFee: 0 },
+      { name: 'CEB', referenceLabel: 'Meter / account number', defaultFee: 0 },
+      { name: 'Water Board', referenceLabel: 'Meter / account number', defaultFee: 0 },
+    ].entries()) {
+      await prisma.thirdPartyBillProvider.upsert({
+        where: { name: provider.name },
+        update: {},
+        create: { ...provider, sortOrder },
+      });
+    }
+
     console.log('Seeding warehouses & outlets...');
     const warehouseIdMap = new Map<string, string>();
     for (const wh of warehouseSeeds) {

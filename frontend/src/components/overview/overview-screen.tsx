@@ -44,7 +44,8 @@ const PAYMENT_COLORS: Record<string, string> = {
 };
 
 const QUICK_NAV = [
-  { href: "/dashboard/sales",     label: "POS",       icon: "🛒" },
+  { href: "/dashboard/sales",     label: "POS",               icon: "🛒" },
+  { href: "/dashboard/third-party-bills", label: "Third-Party Bills", icon: "🏦" },
   { href: "/dashboard/repairs",   label: "Repairs",   icon: "🔧" },
   { href: "/dashboard/inventory", label: "Inventory", icon: "📦" },
   { href: "/dashboard/transfers", label: "Transfers", icon: "🔄" },

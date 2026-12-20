@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { api, type AuditLogRecord, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord } from "@/lib/api";
+import { api, type AuditLogRecord, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord, type ThirdPartyBillProvider } from "@/lib/api";
 
 type UserForm = {
   fullName: string;
@@ -68,13 +68,16 @@ export function AdminScreen() {
     platform: "",
     defaultOutletId: "",
   });
-  const [activeTab, setActiveTab] = useState<"users" | "outlets" | "warehouses" | "devices" | "whatsapp" | "activity">("users");
+  const [activeTab, setActiveTab] = useState<"users" | "outlets" | "third-party-bills" | "warehouses" | "devices" | "whatsapp" | "activity">("users");
   const [auditLogs, setAuditLogs] = useState<AuditLogRecord[]>([]);
   const [auditSearch, setAuditSearch] = useState("");
   const [auditLoading, setAuditLoading] = useState(false);
   const [totpStatus, setTotpStatus] = useState<{ enabled: boolean; enrolledAt: string | null } | null>(null);
   const [totpSetup, setTotpSetup] = useState<{ qrCode: string; secret: string; enabled: boolean } | null>(null);
   const [totpCode, setTotpCode] = useState("");
+  const [thirdPartyProviders, setThirdPartyProviders] = useState<ThirdPartyBillProvider[]>([]);
+  const [thirdPartyProviderForm, setThirdPartyProviderForm] = useState({ name: "", referenceLabel: "Account / meter / customer number", defaultFee: "", sortOrder: "0", isActive: true });
+  const [editingThirdPartyProviderId, setEditingThirdPartyProviderId] = useState<string | null>(null);
   const [notificationConfig, setNotificationConfig] = useState<NotificationConfig | null>(null);
   const [notificationForm, setNotificationForm] = useState({
     isEnabled: false,
@@ -86,7 +89,7 @@ export function AdminScreen() {
   });
 
   const loadAdminData = async () => {
-    const [usersResponse, devicesResponse, rolesResponse, permissionsResponse, outletsResponse, warehousesResponse, notificationResponse] = await Promise.all([
+    const [usersResponse, devicesResponse, rolesResponse, permissionsResponse, outletsResponse, warehousesResponse, notificationResponse, thirdPartyProvidersResponse] = await Promise.all([
       api.listUsers({ page: 1, limit: 100 }),
       api.listDevices({ page: 1, limit: 100 }),
       api.listRoles(),
@@ -94,6 +97,7 @@ export function AdminScreen() {
       api.listOutlets({ includeInactive: true }),
       api.listWarehouses({ includeInactive: true }),
       api.getNotificationConfig(),
+      api.listThirdPartyBillProviders(true),
     ]);
 
     setUsers(usersResponse.data);
@@ -102,6 +106,7 @@ export function AdminScreen() {
     setPermissions(permissionsResponse);
     setOutlets(outletsResponse);
     setWarehouses(warehousesResponse);
+    setThirdPartyProviders(thirdPartyProvidersResponse);
     setNotificationConfig(notificationResponse);
     setNotificationForm((current) => ({
       ...current,
@@ -276,6 +281,48 @@ export function AdminScreen() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to remove outlet");
     }
+  };
+
+  const saveThirdPartyProvider = async () => {
+    if (!thirdPartyProviderForm.name.trim()) {
+      setError("Provider name is required.");
+      return;
+    }
+
+    try {
+      setError(null);
+      setMessage(null);
+      const payload = {
+        name: thirdPartyProviderForm.name.trim(),
+        referenceLabel: thirdPartyProviderForm.referenceLabel.trim() || "Account / meter / customer number",
+        defaultFee: Number(thirdPartyProviderForm.defaultFee) || 0,
+        sortOrder: Number(thirdPartyProviderForm.sortOrder) || 0,
+        isActive: thirdPartyProviderForm.isActive,
+      };
+      if (editingThirdPartyProviderId) {
+        await api.updateThirdPartyBillProvider(editingThirdPartyProviderId, payload);
+        setMessage("Third-party bill provider updated.");
+      } else {
+        await api.createThirdPartyBillProvider(payload);
+        setMessage("Third-party bill provider created.");
+      }
+      setEditingThirdPartyProviderId(null);
+      setThirdPartyProviderForm({ name: "", referenceLabel: "Account / meter / customer number", defaultFee: "", sortOrder: "0", isActive: true });
+      await loadAdminData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save third-party bill provider");
+    }
+  };
+
+  const editThirdPartyProvider = (provider: ThirdPartyBillProvider) => {
+    setEditingThirdPartyProviderId(provider.id);
+    setThirdPartyProviderForm({
+      name: provider.name,
+      referenceLabel: provider.referenceLabel,
+      defaultFee: Number(provider.defaultFee).toFixed(2),
+      sortOrder: String(provider.sortOrder),
+      isActive: provider.isActive,
+    });
   };
 
   const saveWarehouse = async () => {
@@ -477,6 +524,15 @@ export function AdminScreen() {
             }`}
           >
             Outlet Management
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("third-party-bills")}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "third-party-bills" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
+            }`}
+          >
+            Third-Party Bills
           </button>
           <button
             type="button"
@@ -882,6 +938,55 @@ export function AdminScreen() {
                 </div>
               </article>
             ))}
+          </div>
+        </div>
+      )}
+
+      {activeTab === "third-party-bills" && (
+        <div className="rounded-[28px] border border-line bg-white p-5 xl:flex-1 xl:overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Configure providers</p>
+              <h3 className="mt-1 text-xl font-bold">Third-party bill providers</h3>
+            </div>
+            <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent">{thirdPartyProviders.length} records</span>
+          </div>
+
+          <div className="mt-5 grid gap-5 lg:grid-cols-[360px_1fr]">
+            <div className="rounded-[24px] border border-line bg-surface p-4">
+              <h4 className="font-semibold">{editingThirdPartyProviderId ? "Edit provider" : "Add provider"}</h4>
+              <div className="mt-4 space-y-3">
+                <input value={thirdPartyProviderForm.name} onChange={(event) => setThirdPartyProviderForm((current) => ({ ...current, name: event.target.value }))} placeholder="Provider name" className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none" />
+                <input value={thirdPartyProviderForm.referenceLabel} onChange={(event) => setThirdPartyProviderForm((current) => ({ ...current, referenceLabel: event.target.value }))} placeholder="Reference label" className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none" />
+                <div className="grid grid-cols-2 gap-3">
+                  <input type="number" min="0" step="0.01" value={thirdPartyProviderForm.defaultFee} onChange={(event) => setThirdPartyProviderForm((current) => ({ ...current, defaultFee: event.target.value }))} placeholder="Default fee" className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none" />
+                  <input type="number" min="0" step="1" value={thirdPartyProviderForm.sortOrder} onChange={(event) => setThirdPartyProviderForm((current) => ({ ...current, sortOrder: event.target.value }))} placeholder="Sort order" className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none" />
+                </div>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={thirdPartyProviderForm.isActive} onChange={(event) => setThirdPartyProviderForm((current) => ({ ...current, isActive: event.target.checked }))} /> Active</label>
+                <button type="button" onClick={saveThirdPartyProvider} className="btn-primary w-full">{editingThirdPartyProviderId ? "Update provider" : "Save provider"}</button>
+                {editingThirdPartyProviderId && <button type="button" onClick={() => { setEditingThirdPartyProviderId(null); setThirdPartyProviderForm({ name: "", referenceLabel: "Account / meter / customer number", defaultFee: "", sortOrder: "0", isActive: true }); }} className="w-full rounded-xl border border-line px-3 py-2 text-sm">Cancel</button>}
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {thirdPartyProviders.map((provider) => (
+                <article key={provider.id} className={`rounded-[24px] border p-4 ${provider.isActive ? "border-line bg-surface" : "border-dashed border-line bg-surface/50 opacity-70"}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h4 className="font-semibold">{provider.name}</h4>
+                      <p className="mt-1 text-sm text-muted">{provider.referenceLabel}</p>
+                      <p className="mt-1 text-xs text-muted">Default fee: Rs. {Number(provider.defaultFee).toFixed(2)} · Order: {provider.sortOrder}</p>
+                    </div>
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${provider.isActive ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-700"}`}>{provider.isActive ? "ACTIVE" : "INACTIVE"}</span>
+                  </div>
+                  <div className="mt-4 flex gap-2">
+                    <button type="button" onClick={() => editThirdPartyProvider(provider)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">Edit</button>
+                    <button type="button" onClick={() => void api.updateThirdPartyBillProvider(provider.id, { isActive: !provider.isActive }).then(loadAdminData)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">{provider.isActive ? "Deactivate" : "Activate"}</button>
+                  </div>
+                </article>
+              ))}
+              {thirdPartyProviders.length === 0 && <p className="rounded-2xl border border-dashed border-line p-6 text-sm text-muted">No third-party bill providers configured.</p>}
+            </div>
           </div>
         </div>
       )}
