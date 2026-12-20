@@ -1087,13 +1087,14 @@ export function InventoryScreen() {
                         <th className="px-4 py-3 font-medium">Type</th>
                         <th className="px-4 py-3 font-medium">Qty</th>
                         <th className="px-4 py-3 font-medium">Min</th>
-                        <th className="px-4 py-3 font-medium">Status</th>
+                        <th className="w-36 px-4 py-3 font-medium">Status</th>
                         <th className="px-4 py-3 font-medium"></th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line bg-white">
                       {pagedRows.map((row) => {
-                        const lowStock = row.quantity <= row.minQuantity;
+                        const outOfStock = row.quantity <= 0;
+                        const lowStock = row.quantity > 0 && row.quantity <= row.minQuantity;
                         return (
                           <tr key={`${row.locationType}-${row.id}`}>
                             <td className="px-4 py-3">
@@ -1105,12 +1106,14 @@ export function InventoryScreen() {
                               </div>
                             </td>
                             <td className="px-4 py-3 text-muted">{row.locationName}</td>
-                            <td className="px-4 py-3 text-muted">{row.locationType}</td>
+                            <td className="px-4 py-3 text-muted">
+                              {row.locationType === "OUTLET" ? "Store / Outlet" : "Warehouse"}
+                            </td>
                             <td className="px-4 py-3 font-semibold text-ink">{row.quantity}</td>
                             <td className="px-4 py-3 text-muted">{row.minQuantity}</td>
-                            <td className="px-4 py-3">
-                              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${lowStock ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
-                                {lowStock ? "Low stock" : "Healthy"}
+                            <td className="w-36 whitespace-nowrap px-4 py-3">
+                              <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold leading-none ${outOfStock ? "bg-rose-100 text-rose-700" : lowStock ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>
+                                {outOfStock ? "Out of stock" : lowStock ? "Low stock" : "In stock"}
                               </span>
                             </td>
                             <td className="px-4 py-3">

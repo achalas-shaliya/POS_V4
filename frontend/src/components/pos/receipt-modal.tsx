@@ -134,7 +134,17 @@ function ReceiptBody({
     <div className="space-y-3">
       {/* Shop header */}
       <div className="text-center">
+        {receipt.outlet.logoUrl && (
+          <img
+            src={receipt.outlet.logoUrl}
+            alt={`${receipt.outlet.name} logo`}
+            className="mx-auto mb-3 object-contain"
+            style={{ height: "24mm", width: "56mm", maxWidth: "56mm", printColorAdjust: "exact" }}
+          />
+        )}
         <p className="text-sm font-bold uppercase tracking-widest">{receipt.outlet.name}</p>
+        {receipt.outlet.address && <p className="mt-0.5 text-[10px] text-gray-500">{receipt.outlet.address}</p>}
+        {receipt.outlet.phone && <p className="text-[10px] text-gray-500">{receipt.outlet.phone}</p>}
         <p className="mt-0.5 text-[10px] text-gray-500">Point of Sale Receipt</p>
       </div>
 

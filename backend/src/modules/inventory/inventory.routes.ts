@@ -10,6 +10,7 @@ import {
   createWarehouseSchema,
   updateWarehouseSchema,
   createOutletSchema,
+  updateOutletSchema,
   purchaseStockSchema,
   transferStockSchema,
   adjustStockSchema,
@@ -59,6 +60,7 @@ router.get('/warehouses/:id/stock', authorize('inventory:read'), ctrl.getWarehou
 // ---------------------------------------------------------------------------
 router.get('/outlets', authorize('inventory:read'), ctrl.listOutlets);
 router.post('/outlets', authorize('inventory:manage'), validateRequest({ body: createOutletSchema }), ctrl.createOutlet);
+router.patch('/outlets/:id', authorize('inventory:manage'), validateRequest({ body: updateOutletSchema }), ctrl.updateOutlet);
 router.delete('/outlets/:id', authorize('inventory:manage'), ctrl.deactivateOutlet);
 router.get('/outlets/:id/stock', authorize('inventory:read'), ctrl.getOutletStock);
 

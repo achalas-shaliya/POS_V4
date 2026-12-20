@@ -112,6 +112,7 @@ const roleSeeds: RoleSeed[] = [
       'repairs:create',
       'repairs:read',
       'repairs:update',
+      'reports:read',
     ],
   },
   {

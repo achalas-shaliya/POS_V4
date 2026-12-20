@@ -15,7 +15,7 @@ const PAYMENT_INCLUDE = {
 };
 
 const SALE_SUMMARY_INCLUDE = {
-  outlet: { select: { id: true, name: true } },
+  outlet: { select: { id: true, name: true, address: true, phone: true, logoUrl: true } },
   cashier: { select: { id: true, fullName: true } },
   customer: { select: { id: true, name: true, phone: true } },
   payments: PAYMENT_INCLUDE,
@@ -23,7 +23,7 @@ const SALE_SUMMARY_INCLUDE = {
 } satisfies Prisma.SaleInclude;
 
 const SALE_DETAIL_INCLUDE = {
-  outlet: { select: { id: true, name: true } },
+  outlet: { select: { id: true, name: true, address: true, phone: true, logoUrl: true } },
   cashier: { select: { id: true, fullName: true } },
   customer: { select: { id: true, name: true, phone: true } },
   voidedBy: { select: { id: true, fullName: true } },

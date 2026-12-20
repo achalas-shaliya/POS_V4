@@ -18,6 +18,7 @@ import {
   type CreateWarehouseInput,
   type UpdateWarehouseInput,
   type CreateOutletInput,
+  type UpdateOutletInput,
   type PurchaseStockInput,
   type TransferStockInput,
   type AdjustStockInput,
@@ -156,6 +157,13 @@ export const createOutlet = async (req: Request, res: Response, next: NextFuncti
   try {
     const outlet = await svc.createOutlet(req.body as CreateOutletInput);
     sendCreated(res, outlet, 'Outlet created');
+  } catch (err) { next(err); }
+};
+
+export const updateOutlet = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const outlet = await svc.updateOutlet(req.params.id as string, req.body as UpdateOutletInput);
+    sendSuccess(res, outlet, 'Outlet updated');
   } catch (err) { next(err); }
 };
 

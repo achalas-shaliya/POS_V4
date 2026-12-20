@@ -1,0 +1,2 @@
+ALTER TABLE `outlets`
+  MODIFY COLUMN `logo_url` MEDIUMTEXT NULL;

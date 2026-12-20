@@ -64,6 +64,14 @@ export const createOutletSchema = z.object({
   name: z.string().min(1).max(100),
   address: z.string().max(255).optional(),
   phone: z.string().max(20).optional(),
+  logoUrl: z.string().max(3000000).optional().nullable(),
+});
+
+export const updateOutletSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  address: z.string().max(255).nullable().optional(),
+  phone: z.string().max(20).nullable().optional(),
+  logoUrl: z.string().max(3000000).nullable().optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -167,6 +175,7 @@ export type CreateBrandInput = z.infer<typeof createBrandSchema>;
 export type CreateWarehouseInput = z.infer<typeof createWarehouseSchema>;
 export type UpdateWarehouseInput = z.infer<typeof updateWarehouseSchema>;
 export type CreateOutletInput = z.infer<typeof createOutletSchema>;
+export type UpdateOutletInput = z.infer<typeof updateOutletSchema>;
 export type PurchaseStockInput = z.infer<typeof purchaseStockSchema>;
 export type TransferStockInput = z.infer<typeof transferStockSchema>;
 export type AdjustStockInput = z.infer<typeof adjustStockSchema>;

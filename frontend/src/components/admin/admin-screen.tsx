@@ -21,6 +21,7 @@ type OutletForm = {
   name: string;
   address: string;
   phone: string;
+  logoUrl: string;
 };
 
 const userStatusStyles: Record<"ACTIVE" | "INACTIVE", string> = {
@@ -58,6 +59,7 @@ export function AdminScreen() {
     name: "",
     address: "",
     phone: "",
+    logoUrl: "",
   });
   const [devices, setDevices] = useState<DeviceRecord[]>([]);
   const [deviceForm, setDeviceForm] = useState({
@@ -252,9 +254,10 @@ export function AdminScreen() {
         name: outletForm.name,
         address: outletForm.address || undefined,
         phone: outletForm.phone || undefined,
+        logoUrl: outletForm.logoUrl || undefined,
       });
       await loadAdminData();
-      setOutletForm({ name: "", address: "", phone: "" });
+      setOutletForm({ name: "", address: "", phone: "", logoUrl: "" });
       setMessage("Outlet created.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create outlet");
@@ -797,6 +800,26 @@ export function AdminScreen() {
                 placeholder="Phone"
                 className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
               />
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 2 * 1024 * 1024) {
+                    setError("Logo must be smaller than 2 MB.");
+                    event.target.value = "";
+                    return;
+                  }
+                  const reader = new FileReader();
+                  reader.onload = () => setOutletForm((current) => ({ ...current, logoUrl: String(reader.result ?? "") }));
+                  reader.readAsDataURL(file);
+                }}
+                className="block w-full text-sm text-muted file:mr-3 file:rounded-xl file:border-0 file:bg-surface file:px-3 file:py-2 file:text-sm file:font-semibold file:text-ink"
+              />
+              {outletForm.logoUrl && (
+                <img src={outletForm.logoUrl} alt="New outlet logo preview" className="mx-auto h-16 max-w-32 object-contain" />
+              )}
               <button type="button" onClick={createOutlet} className="btn-primary w-full">
                 Save outlet
               </button>
@@ -815,9 +838,38 @@ export function AdminScreen() {
                     {outlet.isActive === false ? "INACTIVE" : "ACTIVE"}
                   </span>
                 </div>
+                {outlet.logoUrl && (
+                  <img src={outlet.logoUrl} alt={`${outlet.name} logo`} className="mt-3 h-12 max-w-32 object-contain" />
+                )}
                 <div className="mt-4 flex items-center justify-between gap-3 text-sm text-muted">
                   <span>Phone: {outlet.phone ?? "Not set"}</span>
                   {outlet.isActive !== false ? (
+                    <div className="flex items-center gap-2">
+                    <label className="cursor-pointer rounded-xl border border-line px-3 py-2 text-xs font-semibold text-ink transition hover:bg-white">
+                      Change logo
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          if (!file) return;
+                          if (file.size > 2 * 1024 * 1024) {
+                            setError("Logo must be smaller than 2 MB.");
+                            event.target.value = "";
+                            return;
+                          }
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            void api.updateOutlet(outlet.id, { logoUrl: String(reader.result ?? "") })
+                              .then(() => loadAdminData())
+                              .then(() => setMessage("Outlet logo updated."))
+                              .catch((err) => setError(err instanceof Error ? err.message : "Failed to update logo"));
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
                     <button
                       type="button"
                       onClick={() => removeOutlet(outlet)}
@@ -825,6 +877,7 @@ export function AdminScreen() {
                     >
                       Remove
                     </button>
+                    </div>
                   ) : null}
                 </div>
               </article>

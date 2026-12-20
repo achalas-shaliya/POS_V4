@@ -8,6 +8,7 @@ import type {
   CreateBrandInput,
   CreateWarehouseInput,
   CreateOutletInput,
+  UpdateOutletInput,
 } from './inventory.schema';
 
 // Shorthand for transaction client
@@ -225,6 +226,9 @@ export const findOutletById = (id: string) =>
 
 export const createOutlet = (data: CreateOutletInput) =>
   prisma.outlet.create({ data });
+
+export const updateOutlet = (id: string, data: UpdateOutletInput) =>
+  prisma.outlet.update({ where: { id }, data });
 
 export const deactivateOutlet = (id: string) =>
   prisma.$transaction([

@@ -10,6 +10,7 @@ import type {
   CreateBrandInput,
   CreateWarehouseInput,
   CreateOutletInput,
+  UpdateOutletInput,
   PurchaseStockInput,
   TransferStockInput,
   AdjustStockInput,
@@ -219,6 +220,18 @@ export const createOutlet = async (data: CreateOutletInput) => {
   );
   if (existing) throw conflict(`Outlet "${data.name}" already exists`);
   return repo.createOutlet(data);
+};
+
+export const updateOutlet = async (id: string, data: UpdateOutletInput) => {
+  const outlet = await repo.findOutletById(id);
+  if (!outlet) throw notFound('Outlet');
+  if (data.name && data.name.toLowerCase() !== outlet.name.toLowerCase()) {
+    const duplicate = await repo.findAllOutlets(true).then((outlets) =>
+      outlets.find((item) => item.id !== id && item.name.toLowerCase() === data.name?.toLowerCase()),
+    );
+    if (duplicate) throw conflict(`Outlet "${data.name}" already exists`);
+  }
+  return repo.updateOutlet(id, data);
 };
 
 export const deactivateOutlet = async (id: string) => {

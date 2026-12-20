@@ -107,6 +107,7 @@ export type OutletRecord = {
   name: string;
   address?: string | null;
   phone?: string | null;
+  logoUrl?: string | null;
   isActive?: boolean;
 };
 
@@ -187,7 +188,7 @@ export type SaleReceipt = {
   subtotal: number | string;
   discountAmt: number | string;
   total: number | string;
-  outlet: { id: string; name: string };
+  outlet: { id: string; name: string; address?: string | null; phone?: string | null; logoUrl?: string | null };
   cashier: { id: string; fullName: string };
   customer?: { id: string; name: string; phone: string } | null;
   items: Array<{
@@ -755,8 +756,10 @@ export const api = {
 
   listOutlets: (params: { includeInactive?: boolean } = {}) =>
     request<OutletRecord[]>(`/inventory/outlets${params.includeInactive ? "?includeInactive=true" : ""}`),
-  createOutlet: (payload: { name: string; address?: string; phone?: string }) =>
+  createOutlet: (payload: { name: string; address?: string; phone?: string; logoUrl?: string | null }) =>
     request<OutletRecord>("/inventory/outlets", { method: "POST", body: JSON.stringify(payload) }),
+  updateOutlet: (id: string, payload: { name?: string; address?: string | null; phone?: string | null; logoUrl?: string | null }) =>
+    request<OutletRecord>(`/inventory/outlets/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   removeOutlet: (id: string) =>
     request<OutletRecord>(`/inventory/outlets/${id}`, { method: "DELETE" }),
 
