@@ -1049,10 +1049,74 @@ function NotificationsTab({ from, to }: { from: string; to: string }) {
   );
 }
 
-type TabId = "sales" | "repairs" | "inventory" | "cash" | "warehouse" | "notifications";
+function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; outletId: string }) {
+  const [report, setReport] = useState<Awaited<ReturnType<typeof api.getThirdPartyBillReport>> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void api.getThirdPartyBillReport({
+      ...(from && { fromDate: toISOFrom(from) }),
+      ...(to && { toDate: toISOTo(to) }),
+      ...(outletId && { outletId }),
+    }).then(setReport).catch((err) => setError(err instanceof Error ? err.message : "Failed to load third-party bill report")).finally(() => setLoading(false));
+  }, [from, to, outletId]);
+
+  if (loading) return <p className="text-sm text-muted">Loading third-party bill report…</p>;
+  if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
+  if (!report) return null;
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="Transactions" value={report.totalBills} sub="Completed payments" />
+        <KpiCard label="Bill amount" value={money(report.billAmount)} />
+        <KpiCard label="Fees collected" value={money(report.feeAmount)} />
+        <KpiCard label="Total collected" value={money(report.totalAmount)} />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        <div className="space-y-3">
+          <SectionLabel>By cashier</SectionLabel>
+          {report.byCashier.length === 0 ? <Empty text="No cashier activity." /> : (
+            <DataTable cols={["Cashier", "Bills", "Fees", "Collected"]}>
+              {report.byCashier.map((row) => (
+                <tr key={row.cashierId}><td className="px-4 py-3 font-semibold">{row.cashierName}</td><td className="px-4 py-3">{row.count}</td><td className="px-4 py-3">{money(row.feeAmount)}</td><td className="px-4 py-3 font-semibold">{money(row.totalAmount)}</td></tr>
+              ))}
+            </DataTable>
+          )}
+        </div>
+        <div className="space-y-3">
+          <SectionLabel>By provider</SectionLabel>
+          {report.byProvider.length === 0 ? <Empty text="No provider activity." /> : (
+            <DataTable cols={["Provider", "Bills", "Fees", "Collected"]}>
+              {report.byProvider.map((row) => (
+                <tr key={row.provider}><td className="px-4 py-3 font-semibold">{row.provider}</td><td className="px-4 py-3">{row.count}</td><td className="px-4 py-3">{money(row.feeAmount)}</td><td className="px-4 py-3 font-semibold">{money(row.totalAmount)}</td></tr>
+              ))}
+            </DataTable>
+          )}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <SectionLabel>Recorded transactions</SectionLabel>
+        {report.recent.length === 0 ? <Empty text="No third-party bill transactions." /> : (
+          <DataTable cols={["Bill", "Date", "Provider", "Cashier", "Outlet", "Customer", "Total"]}>
+            {report.recent.map((bill) => (
+              <tr key={bill.id}><td className="px-4 py-3 font-mono text-xs">{bill.billNo}</td><td className="px-4 py-3 text-xs text-muted">{new Date(bill.createdAt).toLocaleString("en-GB")}</td><td className="px-4 py-3">{bill.provider}</td><td className="px-4 py-3 font-semibold">{bill.cashier.fullName}</td><td className="px-4 py-3">{bill.outlet.name}</td><td className="px-4 py-3">{bill.customerName ?? "—"}</td><td className="px-4 py-3 font-semibold">{money(bill.totalAmount)}</td></tr>
+            ))}
+          </DataTable>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type TabId = "sales" | "third-party-bills" | "repairs" | "inventory" | "cash" | "warehouse" | "notifications";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "sales",     label: "Sales"     },
+  { id: "third-party-bills", label: "Third-Party Bills" },
   { id: "repairs",   label: "Repairs"   },
   { id: "inventory", label: "Inventory" },
   { id: "cash",      label: "Cash"      },
@@ -1113,6 +1177,7 @@ export default function ReportsScreen() {
       {/* Tab content */}
       <div key={`${activeTab}-${filterKey}`} className="xl:flex-1 xl:overflow-y-auto">
         {activeTab === "sales"     && <SalesTab     from={appliedFrom} to={appliedTo} outletId={appliedOutlet} />}
+        {activeTab === "third-party-bills" && <ThirdPartyBillsTab from={appliedFrom} to={appliedTo} outletId={appliedOutlet} />}
         {activeTab === "repairs"   && <RepairsTab   from={appliedFrom} to={appliedTo} outletId={appliedOutlet} />}
         {activeTab === "inventory" && <InventoryTab outletId={appliedOutlet} />}
         {activeTab === "cash"      && <CashTab      from={appliedFrom} to={appliedTo} outletId={appliedOutlet} />}

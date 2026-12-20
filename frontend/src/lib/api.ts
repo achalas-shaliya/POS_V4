@@ -1099,6 +1099,16 @@ export const api = {
     limit?: number;
   }) => requestPaginated<InventoryMovementRow>("/reports/inventory/movements", { page: 1, limit: 20, ...params }),
 
+  getThirdPartyBillReport: (params?: { fromDate?: string; toDate?: string; outletId?: string; provider?: string; cashierId?: string }) =>
+    request<{
+      totalBills: number;
+      billAmount: number;
+      feeAmount: number;
+      totalAmount: number;
+      byCashier: Array<{ cashierId: string; cashierName: string; count: number; billAmount: number; feeAmount: number; totalAmount: number }>;
+      byProvider: Array<{ provider: string; count: number; billAmount: number; feeAmount: number; totalAmount: number }>;
+      recent: Array<{ id: string; billNo: string; provider: string; customerName: string | null; accountRef: string | null; billAmount: number; feeAmount: number; totalAmount: number; method: "CASH" | "CARD"; status: "COMPLETED" | "VOIDED"; createdAt: string; cashier: { id: string; fullName: string }; outlet: { id: string; name: string } }>;
+    }>(`/reports/third-party-bills${buildQuery(params)}`),
   getCashSummary: (params?: {
     fromDate?: string;
     toDate?: string;

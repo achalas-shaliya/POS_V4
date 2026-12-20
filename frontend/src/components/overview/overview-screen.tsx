@@ -70,6 +70,7 @@ export function OverviewScreen() {
   const [cash, setCash]           = useState<CashSummary | null>(null);
   const [topItems, setTopItems]   = useState<TopItemRow[]>([]);
   const [notifications, setNotifications] = useState<NotificationStats | null>(null);
+  const [thirdPartyBills, setThirdPartyBills] = useState<{ totalBills: number; totalAmount: number; byCashier: Array<{ cashierName: string; count: number; totalAmount: number }> } | null>(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
 
@@ -82,13 +83,14 @@ export function OverviewScreen() {
       if (!silent) setLoading(true);
 
       try {
-        const [salesData, repairsData, inventoryData, cashData, topData, notificationData] = await Promise.all([
+        const [salesData, repairsData, inventoryData, cashData, topData, notificationData, thirdPartyData] = await Promise.all([
           api.getSalesSummary({ fromDate: from, toDate: to }),
           api.getRepairSummary({}),
           api.getInventorySnapshot({}),
           api.getCashSummary({ fromDate: from, toDate: to }),
           api.getTopItems({ fromDate: from, toDate: to, limit: 5 }),
           api.getNotificationStats({ fromDate: from, toDate: to }),
+          api.getThirdPartyBillReport({ fromDate: from, toDate: to }),
         ]);
 
         if (!active) return;
@@ -98,6 +100,7 @@ export function OverviewScreen() {
         setCash(cashData);
         setTopItems(topData);
         setNotifications(notificationData);
+        setThirdPartyBills(thirdPartyData);
         setError(null);
       } catch (err) {
         if (!active) return;
@@ -128,13 +131,14 @@ export function OverviewScreen() {
       const to = todayTo();
 
       try {
-        const [salesData, repairsData, inventoryData, cashData, topData, notificationData] = await Promise.all([
+        const [salesData, repairsData, inventoryData, cashData, topData, notificationData, thirdPartyData] = await Promise.all([
           api.getSalesSummary({ fromDate: from, toDate: to }),
           api.getRepairSummary({}),
           api.getInventorySnapshot({}),
           api.getCashSummary({ fromDate: from, toDate: to }),
           api.getTopItems({ fromDate: from, toDate: to, limit: 5 }),
           api.getNotificationStats({ fromDate: from, toDate: to }),
+          api.getThirdPartyBillReport({ fromDate: from, toDate: to }),
         ]);
 
         setSales(salesData);
@@ -143,6 +147,7 @@ export function OverviewScreen() {
         setCash(cashData);
         setTopItems(topData);
         setNotifications(notificationData);
+        setThirdPartyBills(thirdPartyData);
         setError(null);
       } catch {
         // Keep existing dashboard values on transient websocket refresh errors.
@@ -186,7 +191,7 @@ export function OverviewScreen() {
       {error   && <p className="text-sm font-medium text-rose-600">{error}</p>}
 
       {/* ── KPI cards ── */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-8">
         {/* Today's Revenue */}
         <div className="rounded-[24px] border border-line bg-white p-5">
           <p className="text-xs font-medium uppercase tracking-wide text-muted">Today's Revenue</p>
@@ -251,6 +256,26 @@ export function OverviewScreen() {
           <p className="text-xs font-medium uppercase tracking-wide text-muted">WhatsApp Sent</p>
           <p className="mt-2 text-2xl font-bold">{notifications?.sent ?? 0}</p>
           <p className="mt-1 text-xs text-muted">{notifications?.failed ?? 0} failed today</p>
+        </div>
+
+        {/* Third-party bills */}
+        <div className="rounded-[24px] border border-line bg-white p-5">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">Third-party Bills</p>
+          <p className="mt-2 text-2xl font-bold">{money(thirdPartyBills?.totalAmount ?? 0)}</p>
+          <p className="mt-1 text-xs text-muted">{thirdPartyBills?.totalBills ?? 0} recorded today</p>
+        </div>
+
+        <div className="rounded-[24px] border border-line bg-white p-5">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted">Recorded By</p>
+          {thirdPartyBills?.byCashier?.length ? (
+            <div className="mt-2 space-y-1">
+              {thirdPartyBills.byCashier.map((row) => (
+                <p key={row.cashierName} className="text-xs"><span className="font-semibold">{row.cashierName}</span> · {row.count} · {money(row.totalAmount)}</p>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-2 text-sm text-muted">No activity today</p>
+          )}
         </div>
       </div>
 

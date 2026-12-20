@@ -9,6 +9,7 @@ import type {
   InventoryMovementsInput,
   CashSummaryInput,
   CashVarianceInput,
+  ThirdPartyBillsInput,
 } from './reports.schema';
 
 type CacheEntry<T> = {
@@ -76,6 +77,9 @@ export const getInventoryMovements = async (input: InventoryMovementsInput) => {
 // ---------------------------------------------------------------------------
 // Cash
 // ---------------------------------------------------------------------------
+
+export const getThirdPartyBillReport = (input: ThirdPartyBillsInput) =>
+  withCache(cacheKey('third-party-bills-report', input), () => repo.getThirdPartyBillReport(input));
 
 export const getCashSummary = (input: CashSummaryInput) =>
   withCache(cacheKey('cash-summary', input), () => repo.getCashSummary(input));

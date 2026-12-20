@@ -11,6 +11,7 @@ import {
   inventoryMovementsSchema,
   cashSummarySchema,
   cashVarianceSchema,
+  thirdPartyBillsSchema,
 } from './reports.schema';
 
 // ---------------------------------------------------------------------------
@@ -122,6 +123,18 @@ export const cashSummary = async (
     const input = cashSummarySchema.parse(req.query);
     const data  = await service.getCashSummary(input);
     sendSuccess(res, data, 'Cash register summary');
+  } catch (err) { next(err); }
+};
+
+export const thirdPartyBills = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const input = thirdPartyBillsSchema.parse(req.query);
+    const data = await service.getThirdPartyBillReport(input);
+    sendSuccess(res, data, 'Third-party bill report');
   } catch (err) { next(err); }
 };
 

@@ -32,4 +32,9 @@ router.get('/inventory/movements',  authorize('reports:read'), ctrl.inventoryMov
 router.get('/cash/summary',   authorize('reports:read'), ctrl.cashSummary);
 router.get('/cash/variance',  authorize('reports:read'), ctrl.cashVariance);
 
+// ---------------------------------------------------------------------------
+// Third-party bill reports
+// ---------------------------------------------------------------------------
+router.get('/third-party-bills', authorize('reports:read'), ctrl.thirdPartyBills);
+
 export default router;

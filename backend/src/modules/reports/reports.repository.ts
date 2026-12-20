@@ -19,6 +19,7 @@ import type {
   InventoryMovementsInput,
   CashSummaryInput,
   CashVarianceInput,
+  ThirdPartyBillsInput,
 } from './reports.schema';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 
@@ -416,6 +417,92 @@ export const getInventoryMovements = async (input: InventoryMovementsInput) => {
     }),
     prisma.stockMovement.count({ where }),
   ]);
+};
+
+// ===========================================================================
+// THIRD-PARTY BILL REPORTS
+// ===========================================================================
+
+export const getThirdPartyBillReport = async (input: ThirdPartyBillsInput) => {
+  const createdAt = dateFilter(input.fromDate, input.toDate);
+  const where: Prisma.ThirdPartyBillWhereInput = {
+    status: 'COMPLETED',
+    ...(input.outletId && { outletId: input.outletId }),
+    ...(input.cashierId && { cashierId: input.cashierId }),
+    ...(input.provider && { provider: { contains: input.provider } }),
+    ...(createdAt && { createdAt }),
+  };
+
+  const [summary, byCashier, byProvider, recent] = await Promise.all([
+    prisma.thirdPartyBill.aggregate({
+      where,
+      _count: { id: true },
+      _sum: { billAmount: true, feeAmount: true, totalAmount: true },
+    }),
+    prisma.thirdPartyBill.groupBy({
+      by: ['cashierId'],
+      where,
+      _count: { id: true },
+      _sum: { billAmount: true, feeAmount: true, totalAmount: true },
+      orderBy: { _sum: { totalAmount: 'desc' } },
+    }),
+    prisma.thirdPartyBill.groupBy({
+      by: ['provider'],
+      where,
+      _count: { id: true },
+      _sum: { billAmount: true, feeAmount: true, totalAmount: true },
+      orderBy: { _sum: { totalAmount: 'desc' } },
+    }),
+    prisma.thirdPartyBill.findMany({
+      where,
+      take: 50,
+      include: { cashier: { select: { id: true, fullName: true } }, outlet: { select: { id: true, name: true } } },
+      orderBy: { createdAt: 'desc' },
+    }),
+  ]);
+
+  const cashierIds = byCashier.map((row) => row.cashierId);
+  const cashiers = cashierIds.length
+    ? await prisma.user.findMany({ where: { id: { in: cashierIds } }, select: { id: true, fullName: true } })
+    : [];
+  const cashierNameById = new Map(cashiers.map((cashier) => [cashier.id, cashier.fullName]));
+
+  return {
+    totalBills: Number(summary._count.id ?? 0),
+    billAmount: Number(summary._sum.billAmount ?? 0),
+    feeAmount: Number(summary._sum.feeAmount ?? 0),
+    totalAmount: Number(summary._sum.totalAmount ?? 0),
+    byCashier: byCashier.map((row) => ({
+      cashierId: row.cashierId,
+      cashierName: cashierNameById.get(row.cashierId) ?? 'Unknown cashier',
+      count: Number(row._count.id),
+      billAmount: Number(row._sum.billAmount ?? 0),
+      feeAmount: Number(row._sum.feeAmount ?? 0),
+      totalAmount: Number(row._sum.totalAmount ?? 0),
+    })),
+    byProvider: byProvider.map((row) => ({
+      provider: row.provider,
+      count: Number(row._count.id),
+      billAmount: Number(row._sum.billAmount ?? 0),
+      feeAmount: Number(row._sum.feeAmount ?? 0),
+      totalAmount: Number(row._sum.totalAmount ?? 0),
+    })),
+    recent: recent.map((bill) => ({
+      id: bill.id,
+      billNo: bill.billNo,
+      provider: bill.provider,
+      customerName: bill.customerName,
+      accountRef: bill.accountRef,
+      billAmount: Number(bill.billAmount),
+      feeAmount: Number(bill.feeAmount),
+      totalAmount: Number(bill.totalAmount),
+      method: bill.method,
+      status: bill.status,
+      createdAt: bill.createdAt,
+      cashier: bill.cashier,
+      outlet: bill.outlet,
+    })),
+  };
 };
 
 // ===========================================================================

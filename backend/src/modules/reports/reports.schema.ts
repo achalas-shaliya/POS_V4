@@ -74,6 +74,11 @@ export const cashSummarySchema = dateRangeSchema.extend({
 // ---------------------------------------------------------------------------
 // Cash register variance (actual vs expected per session)
 // ---------------------------------------------------------------------------
+export const thirdPartyBillsSchema = dateRangeSchema.extend({
+  provider: z.string().trim().optional(),
+  cashierId: z.string().uuid().optional(),
+});
+
 export const cashVarianceSchema = dateRangeSchema.extend({
   userId: z.string().uuid().optional(),
   limit:  z.coerce.number().int().positive().max(100).default(20),
@@ -90,5 +95,6 @@ export type RepairSummaryInput      = z.infer<typeof repairSummarySchema>;
 export type RepairTurnaroundInput   = z.infer<typeof repairTurnaroundSchema>;
 export type InventorySnapshotInput  = z.infer<typeof inventorySnapshotSchema>;
 export type InventoryMovementsInput = z.infer<typeof inventoryMovementsSchema>;
+export type ThirdPartyBillsInput    = z.infer<typeof thirdPartyBillsSchema>;
 export type CashSummaryInput        = z.infer<typeof cashSummarySchema>;
 export type CashVarianceInput       = z.infer<typeof cashVarianceSchema>;
