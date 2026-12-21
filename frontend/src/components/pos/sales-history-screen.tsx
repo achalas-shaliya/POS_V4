@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { api, type OutletRecord, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt, type ThirdPartyBillRecord } from "@/lib/api";
+import { getCreditStatus } from "@/lib/credit";
 import { ReceiptModal } from "./receipt-modal";
 import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
@@ -361,7 +363,10 @@ export function SalesHistoryScreen() {
                       onClick={() => openDetail(sale.id)}
                       className={`cursor-pointer transition hover:bg-surface ${selectedId === sale.id ? "bg-brand/5" : ""}`}
                     >
-                      <td className="px-4 py-3 font-mono text-xs">{sale.receiptNo}</td>
+                      <td className="px-4 py-3">
+                        <span className="block font-mono text-xs">{sale.receiptNo}</span>
+                        {sale.creditDueDate && <CreditBadge sale={sale} />}
+                      </td>
                       <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(sale.createdAt)}</td>
                       <td className="px-4 py-3">{sale.outlet.name}</td>
                       <td className="px-4 py-3">{sale.cashier.fullName}</td>
@@ -542,8 +547,20 @@ export function SalesHistoryScreen() {
                   {detail.customer && (
                     <MetaRow label="Customer" value={`${detail.customer.name} · ${detail.customer.phone}`} />
                   )}
+                  {detail.creditDueDate && (
+                    <>
+                      <MetaRow label="Sale type" value={`Credit${getCreditStatus(detail) ? ` · ${getCreditStatus(detail)}` : ""}`} />
+                      <MetaRow label="Due date" value={detail.creditDueDate.slice(0, 10)} />
+                      {detail.creditBalance != null && <MetaRow label="Outstanding" value={money(detail.creditBalance)} />}
+                    </>
+                  )}
                   {detail.note && <MetaRow label="Note" value={detail.note} />}
                 </div>
+                {detail.creditDueDate && (
+                  <Link href="/dashboard/credit" className="inline-block text-xs font-semibold text-brand hover:underline">
+                    View credit sales
+                  </Link>
+                )}
 
                 {/* Items */}
                 <div>
@@ -595,7 +612,7 @@ export function SalesHistoryScreen() {
                 </div>
 
                 {/* Void action — managers only, completed only */}
-                {canManage && detail.status === "COMPLETED" && (
+                {canManage && detail.status === "COMPLETED" && !detail.creditDueDate && (
                   <div className="space-y-2 border-t border-line pt-4">
                     <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">Void Sale</p>
                     <input
@@ -649,5 +666,17 @@ function MetaRow({ label, value, className }: { label: string; value: string; cl
       <span className="text-muted">{label}</span>
       <span className="font-medium text-right">{value}</span>
     </div>
+  );
+}
+
+function CreditBadge({ sale }: { sale: SaleReceipt }) {
+  const status = getCreditStatus(sale);
+  const color = status === "Overdue"
+    ? "bg-rose-100 text-rose-700"
+    : status === "Settled" ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800";
+  return (
+    <span className={`mt-1 inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-semibold ${color}`}>
+      Credit{status ? ` · ${status}` : ""}
+    </span>
   );
 }

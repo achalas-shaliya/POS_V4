@@ -50,6 +50,7 @@ export const auditMutation = (req: Request, res: Response, next: NextFunction): 
         metadata: JSON.parse(JSON.stringify({
           query: redact(req.query),
           body: redact(req.body),
+          activeRole: user.role,
         })),
       },
     }).catch((error) => {

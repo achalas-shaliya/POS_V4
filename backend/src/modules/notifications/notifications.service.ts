@@ -100,6 +100,8 @@ export const sendWhatsAppNotification = async (input: {
   type: NotificationType;
   referenceType?: string;
   referenceId?: string;
+  templateName?: string;
+  templateParameters?: string[];
 }) => {
   const setting = await prisma.notificationSetting.findUnique({ where: { id: 'whatsapp' } });
   if (!setting?.isEnabled) throw new AppError('WhatsApp notifications are disabled', 400);
@@ -122,22 +124,51 @@ export const sendWhatsAppNotification = async (input: {
   });
 
   try {
+    const templateName = input.templateName?.trim();
+    const templateParameters = input.templateParameters?.filter((parameter) => parameter.trim().length > 0) ?? [];
+    const payloadBody = templateName
+      ? {
+          messaging_product: 'whatsapp',
+          to: recipientPhone,
+          type: 'template',
+          template: {
+            name: templateName,
+            language: { code: setting.templateLanguage || 'en' },
+            components: templateParameters.length
+              ? [{
+                  type: 'body',
+                  parameters: templateParameters.map((parameter) => ({
+                    type: 'text',
+                    text: parameter,
+                  })),
+                }]
+              : undefined,
+          },
+        }
+      : {
+          messaging_product: 'whatsapp',
+          to: recipientPhone,
+          type: 'text',
+          text: { body: input.message },
+        };
+
     const response = await fetch(`https://graph.facebook.com/v21.0/${setting.phoneNumberId}/messages`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${setting.accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        messaging_product: 'whatsapp',
-        to: recipientPhone,
-        type: 'text',
-        text: { body: input.message },
-      }),
+      body: JSON.stringify(payloadBody),
     });
 
-    const payload = await response.json() as { messages?: { id?: string }[]; error?: { message?: string } };
-    if (!response.ok) throw new Error(payload.error?.message || `WhatsApp API returned ${response.status}`);
+    const payload = await response.json() as {
+      messages?: { id?: string }[];
+      error?: { message?: string; code?: number; error_subcode?: number };
+    };
+    if (!response.ok) {
+      const providerCode = payload.error?.code ? ` (Meta code ${payload.error.code}${payload.error.error_subcode ? `, subcode ${payload.error.error_subcode}` : ''})` : '';
+      throw new Error(`${payload.error?.message || `WhatsApp API returned ${response.status}`}${providerCode}`);
+    }
 
     const providerMessageId = payload.messages?.[0]?.id ?? null;
     return prisma.notificationLog.update({

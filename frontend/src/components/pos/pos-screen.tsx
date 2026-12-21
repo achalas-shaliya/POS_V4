@@ -53,6 +53,8 @@ export function PosScreen() {
   const [cartOpen, setCartOpen] = useState(false); // mobile cart panel toggle
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentValues, setPaymentValues] = useState({ cash: "", card: "", mobile: "" });
+  const [credit, setCredit] = useState(false);
+  const [creditDueDate, setCreditDueDate] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
@@ -252,6 +254,8 @@ export function PosScreen() {
   const clearCart = () => {
     setCart([]);
     setPaymentValues({ cash: "", card: "", mobile: "" });
+    setCredit(false);
+    setCreditDueDate("");
     setCustomerName("");
     setCustomerPhone("");
     setNote("");
@@ -308,6 +312,10 @@ export function PosScreen() {
 
   const confirmPayment = async () => {
     if (!selectedOutletId) return;
+    if (credit && (!customerName.trim() || !customerPhone.trim() || !creditDueDate)) {
+      setCheckoutError("Customer name, phone, and settlement date are required for credit sales.");
+      return;
+    }
     if (requiresDiscountApproval && !discountApprovalToken) {
       setDiscountApprovalError("");
       setDiscountApprovalOpen(true);
@@ -336,6 +344,7 @@ export function PosScreen() {
         customerId,
         note: note.trim() || undefined,
         discountAmt: 0,
+        ...(credit ? { creditDueDate } : {}),
         ...(discountApprovalToken ? { discountApprovalToken } : {}),
         items: cart.map((line) => ({
           itemId: line.itemId,
@@ -350,9 +359,13 @@ export function PosScreen() {
       setReceipt(sale);
       setSuccessMessage("Sale completed successfully.");
       // Open cash drawer (fire-and-forget; failure is non-blocking)
-      void api.openCashDrawer().catch(() => {/* drawer not configured or unavailable */});
+      if (!credit || Number(paymentValues.cash) > 0) void api.openCashDrawer().catch(() => {/* drawer not configured or unavailable */});
       clearCart();
-      await refreshStock();
+      try {
+        await refreshStock();
+      } catch {
+        setScreenError("Sale completed, but stock could not be refreshed. Reload the page.");
+      }
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : "Checkout failed");
     } finally {
@@ -656,6 +669,10 @@ export function PosScreen() {
         open={paymentOpen}
         total={total}
         values={paymentValues}
+        credit={credit}
+        dueDate={creditDueDate}
+        onCreditChange={setCredit}
+        onDueDateChange={setCreditDueDate}
         errorMessage={checkoutError}
         submitting={submitting}
         onClose={() => setPaymentOpen(false)}

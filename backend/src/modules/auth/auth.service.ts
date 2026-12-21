@@ -82,7 +82,9 @@ export const login = async (input: LoginInput) => {
     throw new AppError("Invalid email or password", StatusCodes.UNAUTHORIZED);
   }
 
-  const permissions = extractPermissions(user);
+  const permissions = user.role.name === 'DEVELOPER'
+    ? (await prisma.permission.findMany({ select: { name: true } })).map((item) => item.name)
+    : extractPermissions(user);
 
   let device: Awaited<ReturnType<typeof repo.findDeviceByPublicId>> | null = null;
   if (input.deviceId) {
@@ -114,6 +116,7 @@ export const login = async (input: LoginInput) => {
       email: user.email,
       fullName: user.fullName,
       role: user.role.name,
+      accountRole: user.role.name,
       permissions,
       defaultOutletId: device?.defaultOutlet?.id ?? null,
       defaultOutlet: device?.defaultOutlet
@@ -164,7 +167,7 @@ export const logout = async (userId: string) => {
   await repo.revokeAllUserRefreshTokens(userId);
 };
 
-export const getMe = async (userId: string) => {
+export const getMe = async (userId: string, active: { role: string; permissions: string[]; accountRole?: string }) => {
   const user = await repo.findUserById(userId);
   if (!user) throw notFound("User");
 
@@ -173,8 +176,9 @@ export const getMe = async (userId: string) => {
     email: user.email,
     fullName: user.fullName,
     phone: user.phone,
-    role: user.role.name,
-    permissions: extractPermissions(user),
+    role: active.accountRole === 'DEVELOPER' ? active.role : user.role.name,
+    accountRole: user.role.name,
+    permissions: active.accountRole === 'DEVELOPER' ? active.permissions : extractPermissions(user),
     isActive: user.isActive,
     createdAt: user.createdAt,
   };
@@ -235,14 +239,15 @@ const buildTotp = (secret: string, email: string) => new OTPAuth.TOTP({
   secret: OTPAuth.Secret.fromBase32(secret),
 });
 
-export const setupTotp = async (userId: string) => {
+export const setupTotp = async (userId: string, activeRole: string) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, email: true, role: { select: { name: true } }, totpEnabled: true },
   });
   if (!user) throw notFound('User');
-  if (user.role.name !== 'SUPER_ADMIN' && user.role.name !== 'MANAGER') {
-    throw new AppError('Only admins and managers can approve discounts', StatusCodes.FORBIDDEN);
+  if (!['SUPER_ADMIN', 'MANAGER', 'DEVELOPER'].includes(user.role.name) ||
+      !['SUPER_ADMIN', 'MANAGER', 'DEVELOPER'].includes(activeRole)) {
+    throw new AppError('Only admins, managers and developers can set up discount approval', StatusCodes.FORBIDDEN);
   }
 
   const secret = new OTPAuth.Secret({ size: 20 }).base32;
@@ -256,14 +261,15 @@ export const setupTotp = async (userId: string) => {
   return { qrCode, secret, enabled: false };
 };
 
-export const confirmTotp = async (userId: string, code: string) => {
+export const confirmTotp = async (userId: string, code: string, activeRole: string) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { email: true, totpSecret: true, role: { select: { name: true } } },
   });
   if (!user?.totpSecret) throw new AppError('Authenticator setup is not in progress', StatusCodes.BAD_REQUEST);
-  if (user.role.name !== 'SUPER_ADMIN' && user.role.name !== 'MANAGER') {
-    throw new AppError('Only admins and managers can approve discounts', StatusCodes.FORBIDDEN);
+  if (!['SUPER_ADMIN', 'MANAGER', 'DEVELOPER'].includes(user.role.name) ||
+      !['SUPER_ADMIN', 'MANAGER', 'DEVELOPER'].includes(activeRole)) {
+    throw new AppError('Only admins, managers and developers can set up discount approval', StatusCodes.FORBIDDEN);
   }
 
   const totp = buildTotp(user.totpSecret, user.email);
@@ -292,12 +298,12 @@ export const createDiscountApproval = async (userId: string, input: VerifyTotpIn
       isActive: true,
       totpEnabled: true,
       totpSecret: { not: null },
-      role: { name: { in: ['SUPER_ADMIN', 'MANAGER'] } },
+      role: { name: { in: ['SUPER_ADMIN', 'MANAGER', 'DEVELOPER'] } },
     },
     select: { id: true, email: true, totpSecret: true },
   });
   if (approvers.length === 0) {
-    throw new AppError('No Manager or Admin has enabled Google Authenticator', StatusCodes.BAD_REQUEST);
+    throw new AppError('No Manager, Admin or Developer has enabled Google Authenticator', StatusCodes.BAD_REQUEST);
   }
 
   let approver: (typeof approvers)[number] | null = null;
@@ -339,6 +345,21 @@ export const listUsers = async (
 
 export const listRoles = () => repo.findAllRoles();
 
+export const listRoleOptions = () => prisma.role.findMany({
+  select: { id: true, name: true },
+  orderBy: { name: 'asc' },
+});
+
+export const getActiveRole = async (roleId: string | null) => {
+  const role = roleId ? await repo.findRoleById(roleId) : null;
+  if (!roleId || role?.name === 'DEVELOPER') {
+    const permissions = await prisma.permission.findMany({ select: { name: true } });
+    return { role: 'DEVELOPER', permissions: permissions.map((permission) => permission.name) };
+  }
+  if (!role) throw notFound('Role');
+  return { role: role.name, permissions: role.permissions.map((item) => item.permission.name) };
+};
+
 export const createRole = async (input: CreateRoleInput) => {
   const existing = await repo.findRoleByName(input.name);
   if (existing) throw conflict(`Role "${input.name}" already exists`);
@@ -351,6 +372,9 @@ export const assignPermissions = async (
 ) => {
   const role = await repo.findRoleById(roleId);
   if (!role) throw notFound("Role");
+  if (role.name === 'DEVELOPER') {
+    throw new AppError('Developer always has all permissions', StatusCodes.BAD_REQUEST);
+  }
 
   const found = await repo.findPermissionsByIds(input.permissionIds);
   if (found.length !== input.permissionIds.length) {

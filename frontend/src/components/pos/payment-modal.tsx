@@ -14,6 +14,10 @@ type PaymentModalProps = {
   values: PaymentValues;
   errorMessage?: string | null;
   submitting?: boolean;
+  credit?: boolean;
+  dueDate?: string;
+  onCreditChange?: (value: boolean) => void;
+  onDueDateChange?: (value: string) => void;
   onClose: () => void;
   onChange: (field: keyof PaymentValues, value: string) => void;
   onConfirm: () => Promise<void> | void;
@@ -33,6 +37,10 @@ export function PaymentModal({
   values,
   errorMessage,
   submitting = false,
+  credit,
+  dueDate,
+  onCreditChange,
+  onDueDateChange,
   onClose,
   onChange,
   onConfirm,
@@ -70,6 +78,17 @@ export function PaymentModal({
 
         <div className="grid gap-6 p-6 md:grid-cols-[1.15fr_0.85fr]">
           <section className="space-y-4">
+            {onCreditChange && <label className="flex items-center gap-2 rounded-2xl border border-line bg-white p-4 text-sm font-semibold">
+              <input type="checkbox" checked={credit} onChange={(event) => onCreditChange(event.target.checked)} />
+              Sell on credit
+            </label>}
+            {credit && onDueDateChange && (
+              <label className="block rounded-2xl border border-line bg-white p-4 text-sm">
+                <span className="font-semibold">Expected settlement date</span>
+                <input type="date" value={dueDate} onChange={(event) => onDueDateChange(event.target.value)} className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2" />
+                <span className="mt-2 block text-xs text-muted">Customer name and phone are required. Returns and voids are unavailable for credit sales.</span>
+              </label>
+            )}
             {methods.map((method) => (
               <div key={method.key} className="rounded-2xl border border-line bg-white p-4">
                 <div className="flex items-center justify-between">
@@ -120,10 +139,10 @@ export function PaymentModal({
             <button
               type="button"
               onClick={onConfirm}
-              disabled={paid < total || submitting}
+              disabled={submitting || (credit ? !dueDate || paid >= total : paid < total)}
               className="btn-primary mt-6 w-full disabled:cursor-not-allowed disabled:bg-muted"
             >
-              {submitting ? "Processing..." : "Confirm payment"}
+              {submitting ? "Processing..." : credit ? "Confirm credit sale" : "Confirm payment"}
             </button>
           </aside>
         </div>

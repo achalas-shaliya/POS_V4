@@ -14,6 +14,11 @@ export const listCustomersSchema = paginationSchema.extend({
   search: z.string().optional(),
 });
 
+export const listCreditSalesSchema = paginationSchema.extend({
+  search: z.string().optional(),
+  status: z.enum(['outstanding', 'settled', 'all']).default('outstanding'),
+});
+
 // ---------------------------------------------------------------------------
 // Checkout (the core POS action)
 // ---------------------------------------------------------------------------
@@ -45,9 +50,12 @@ export const checkoutSchema = z
     discountAmt: z.number().nonnegative().default(0),
     discountApprovalToken: z.string().min(1).optional(),
     items: z.array(lineItemSchema).min(1, 'Cart must have at least one item'),
-    payments: z
-      .array(paymentInputSchema)
-      .min(1, 'At least one payment method is required'),
+    payments: z.array(paymentInputSchema),
+    creditDueDate: z.iso.date().optional(),
+  })
+  .refine((d) => d.creditDueDate ? !!d.customerId : d.payments.length > 0, {
+    message: 'A customer is required for credit, and a payment is required for other sales',
+    path: ['customerId'],
   })
   .refine(
     (d) => {

@@ -29,6 +29,7 @@ export type AuthUser = {
   fullName: string;
   phone?: string | null;
   role: string;
+  accountRole?: string;
   permissions: string[];
   isActive?: boolean;
   defaultOutletId?: string | null;
@@ -39,6 +40,7 @@ export type AuthSession = {
   accessToken: string;
   refreshToken: string;
   user: AuthUser;
+  activeRoleId?: string | null;
 };
 
 export type DeviceRecord = {
@@ -233,6 +235,9 @@ export type SaleReceipt = {
   subtotal: number | string;
   discountAmt: number | string;
   total: number | string;
+  creditDueDate?: string | null;
+  creditBalance?: number | string | null;
+  creditSettledAt?: string | null;
   outlet: { id: string; name: string; address?: string | null; phone?: string | null; logoUrl?: string | null };
   cashier: { id: string; fullName: string };
   customer?: { id: string; name: string; phone: string } | null;
@@ -649,6 +654,9 @@ const request = async <T>(
 
   if (init.auth !== false && session?.accessToken) {
     headers.set("Authorization", `Bearer ${session.accessToken}`);
+    if (session.activeRoleId && !headers.has("x-active-role")) {
+      headers.set("x-active-role", session.activeRoleId);
+    }
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -694,6 +702,7 @@ const requestPaginated = async <T>(
 
   if (session?.accessToken) {
     headers.set("Authorization", `Bearer ${session.accessToken}`);
+    if (session.activeRoleId) headers.set("x-active-role", session.activeRoleId);
   }
 
   const response = await fetch(`${API_BASE_URL}${path}${query}`, { headers });
@@ -741,6 +750,23 @@ export const api = {
   clearSession,
 
   getMe: () => request<AuthUser>("/auth/me"),
+  getRoleOptions: () => request<Array<{ id: string; name: string }>>("/auth/me/role-options", {
+    headers: { "x-active-role": "" },
+  }),
+  async setActiveRole(roleId: string | null) {
+    const active = await request<{ role: string; permissions: string[] }>("/auth/me/active-role", {
+      method: "POST",
+      headers: { "x-active-role": "" },
+      body: JSON.stringify({ roleId }),
+    });
+    const session = getSession();
+    if (!session) throw new Error("Session expired. Please sign in again.");
+    setSession({
+      ...session,
+      activeRoleId: roleId,
+      user: { ...session.user, ...active },
+    });
+  },
   getTotpStatus: () =>
     request<{ enabled: boolean; enrolledAt: string | null }>("/auth/me/totp"),
   setupTotp: () =>
@@ -829,6 +855,8 @@ export const api = {
     type?: "POS_BILL" | "REPAIR_STATUS" | "REPAIR_CUSTOM" | "ITEM_RETURN" | "TEST";
     referenceType?: string;
     referenceId?: string;
+    templateName?: string;
+    templateParameters?: string[];
   }) => request<unknown>("/notifications/send", { method: "POST", body: JSON.stringify(payload) }),
 
   listWarehouses: (params: { includeInactive?: boolean } = {}) =>
@@ -917,6 +945,7 @@ export const api = {
     note?: string;
     discountAmt?: number;
     discountApprovalToken?: string;
+    creditDueDate?: string;
     items: { itemId: string; quantity: number; unitPrice?: number; discount?: number; tierId?: string }[];
     payments: { method: "CASH" | "CARD"; amount: number; reference?: string }[];
   }) => request<SaleReceipt>("/sales/checkout", { method: "POST", body: JSON.stringify(payload) }),
@@ -929,6 +958,10 @@ export const api = {
     request<SaleReceipt>(`/sales/receipt/${encodeURIComponent(receiptNo)}`),
   listSales: (params?: { page?: number; limit?: number; search?: string; outletId?: string; status?: "COMPLETED" | "VOIDED"; fromDate?: string; toDate?: string }) =>
     requestPaginated<SaleReceipt>("/sales", { page: 1, limit: 50, ...params }),
+  listCreditSales: (params?: { page?: number; limit?: number; search?: string; status?: "outstanding" | "settled" | "all" }) =>
+    requestPaginated<SaleReceipt>("/sales/credits", { page: 1, limit: 30, ...params }),
+  recordSalePayment: (payload: { saleId: string; payments: { method: "CASH" | "CARD"; amount: number; reference?: string }[] }) =>
+    request<unknown>("/payments/sales", { method: "POST", body: JSON.stringify(payload) }),
   getSaleById: (id: string) =>
     request<SaleReceipt>(`/sales/${id}`),
   voidSale: (id: string, payload: { reason: string }) =>

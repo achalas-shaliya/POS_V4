@@ -33,6 +33,8 @@ export const send = async (req: Request, res: Response, next: NextFunction): Pro
       type?: string;
       referenceType?: string;
       referenceId?: string;
+      templateName?: string;
+      templateParameters?: string[];
     };
     const type = body.type && body.type in NotificationType
       ? body.type as NotificationType
@@ -43,6 +45,8 @@ export const send = async (req: Request, res: Response, next: NextFunction): Pro
       type,
       referenceType: body.referenceType,
       referenceId: body.referenceId,
+      templateName: body.templateName,
+      templateParameters: body.templateParameters,
     }), 'Notification sent');
   } catch (err) { next(err); }
 };

@@ -38,6 +38,7 @@ export const createReturn = async (input: CreateReturnInput, userId: string) => 
     },
   });
   if (!sale) throw notFound('Sale');
+  if (sale.creditDueDate) throw new AppError('Returns are not available for credit sales', 400);
   if (sale.status !== SaleStatus.COMPLETED) {
     throw new AppError('Only COMPLETED sales can be returned', 400);
   }
@@ -110,6 +111,8 @@ export const approveReturn = async (
 ) => {
   const saleReturn = await repo.findReturnById(id);
   if (!saleReturn) throw notFound('Return');
+  const sale = await prisma.sale.findUnique({ where: { id: saleReturn.saleId }, select: { creditDueDate: true } });
+  if (sale?.creditDueDate) throw new AppError('Returns are not available for credit sales', 400);
 
   if (saleReturn.status !== ReturnStatus.PENDING) {
     throw new AppError(

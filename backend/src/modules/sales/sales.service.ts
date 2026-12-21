@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError, notFound, conflict } from '../../shared/middleware/errorHandler';
-import { MovementType, LocationType, SaleStatus } from '../../generated/prisma/enums';
+import { MovementType, LocationType, SaleStatus, CashMovementType } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './sales.repository';
 import * as invRepo from '../inventory/inventory.repository';
@@ -15,7 +15,9 @@ import type {
   CreateCustomerInput,
   ListSalesInput,
   ListCustomersInput,
+  listCreditSalesSchema,
 } from './sales.schema';
+import type { z } from 'zod';
 
 // ---------------------------------------------------------------------------
 // Receipt number — e.g. RCP-20260329-1K7P3Q
@@ -156,7 +158,7 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
       if (
         !approver?.isActive ||
         !approver.totpEnabled ||
-        (approver.role.name !== 'MANAGER' && approver.role.name !== 'SUPER_ADMIN')
+        (approver.role.name !== 'MANAGER' && approver.role.name !== 'SUPER_ADMIN' && approver.role.name !== 'DEVELOPER')
       ) {
         throw new AppError('Discount approver is not authorized', 403);
       }
@@ -173,10 +175,22 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
   if (total < 0) throw new AppError('Sale total cannot be negative', 400);
 
   // ── 5. Validate payments ──────────────────────────────────────────────────
-  validatePayments(data.payments, total);
-
   const totalPaid = data.payments.reduce((sum, p) => sum + p.amount, 0);
-  const change = parseFloat((totalPaid - total).toFixed(2));
+  const isCredit = !!data.creditDueDate;
+  if (isCredit) {
+    const isMoney = (value: number) => Math.abs(value * 100 - Math.round(value * 100)) < 0.000001;
+    if (![total, discountAmt, ...lineItems.flatMap((line) => [line.unitPrice, line.discount])].every(isMoney)) {
+      throw new AppError('Credit sale prices and discounts must have at most two decimal places', 400);
+    }
+    if (Math.round(totalPaid * 100) >= Math.round(total * 100)) throw new AppError('A credit sale must have an outstanding balance', 400);
+    if (!data.customerId || !(await repo.findCustomerById(data.customerId))) throw new AppError('A valid customer is required for a credit sale', 400);
+    if (data.payments.some((p) => p.amount < 0.01 || !isMoney(p.amount))) {
+      throw new AppError('Payments must be at least 0.01 and have at most two decimal places', 400);
+    }
+  } else {
+    validatePayments(data.payments, total);
+  }
+  const change = isCredit ? 0 : parseFloat((totalPaid - total).toFixed(2));
 
   // Build payment rows — change is assigned to the first CASH leg
   let changeRemaining = change;
@@ -200,6 +214,13 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
 
   // ── 7. Atomic transaction ─────────────────────────────────────────────────
   const sale = await prisma.$transaction(async (tx) => {
+    if (isCredit) {
+      const registers = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM cash_registers
+        WHERE id = ${openRegister.id} AND status = 'OPEN' FOR UPDATE
+      `;
+      if (!registers.length) throw new AppError('The cash register is no longer open', 400);
+    }
     // Check & decrement stock for every line inside the transaction
     for (const line of lineItems) {
       const stock = await invRepo.getOutletStockInTx(tx, data.outletId, line.itemId);
@@ -233,15 +254,37 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
       subtotal,
       discountAmt,
       total,
+      creditDueDate: data.creditDueDate ? new Date(`${data.creditDueDate}T00:00:00.000Z`) : undefined,
+      creditBalance: isCredit ? (Math.round(total * 100) - Math.round(totalPaid * 100)) / 100 : undefined,
       items: lineItems,
-      payment: {
+      payment: data.payments.length ? {
         txNo: paymentTxNo,
         totalAmount: totalPaid,
         totalChange: change,
         legs: paymentRows,
-      },
+      } : undefined,
     });
 
+    if (isCredit) {
+      const cash = paymentRows.filter((leg) => leg.method === 'CASH').reduce((sum, leg) => sum + leg.amount, 0);
+      if (cash > 0) {
+        await tx.cashMovement.create({ data: {
+          registerId: openRegister.id,
+          createdById: userId,
+          type: CashMovementType.SALE_CASH,
+          amount: cash,
+          referenceId: saleRecord.id,
+          note: 'Credit sale cash',
+        } });
+      }
+      await tx.printJob.create({ data: {
+        billType: 'POS',
+        entityId: saleRecord.id,
+        billNo: saleRecord.receiptNo,
+        outletId: data.outletId,
+        requestedById: userId,
+      } });
+    }
     // Record a SALE movement per line item for audit trail
     for (const line of lineItems) {
       await invRepo.createMovement(tx, {
@@ -261,7 +304,7 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
   // Post-transaction: record cash inflow in the cashier's open register (if any).
   // Intentionally outside the sale transaction — a missing register must not
   // roll back a completed sale.
-  await recordSaleCash({
+  if (!isCredit) await recordSaleCash({
     id: sale.id,
     payments: sale.payments.map((pt) => ({
       legs: pt.legs.map((l) => ({
@@ -272,7 +315,7 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
     })),
   }, userId);
 
-  await enqueuePrintJob({
+  if (!isCredit) await enqueuePrintJob({
     billType: 'POS',
     entityId: sale.id,
     billNo: sale.receiptNo,
@@ -307,6 +350,7 @@ const recordSaleCash = async (
 export const voidSale = async (id: string, input: VoidSaleInput, userId: string) => {
   const sale = await repo.findSaleById(id);
   if (!sale) throw notFound('Sale');
+  if (sale.creditDueDate) throw new AppError('Credit sales cannot be voided', 400);
   if (sale.status === SaleStatus.VOIDED) throw conflict('Sale is already voided');
 
   await prisma.$transaction(async (tx) => {
@@ -343,6 +387,11 @@ export const getSaleByReceiptNo = async (receiptNo: string) => {
   const sale = await repo.findSaleByReceiptNo(receiptNo);
   if (!sale) throw notFound('Sale');
   return sale;
+};
+
+export const listCreditSales = (input: z.infer<typeof listCreditSalesSchema>) => {
+  const { skip, take } = getPaginationArgs(input);
+  return repo.listCreditSales(skip, take, input.search, input.status);
 };
 
 export const listSales = async (input: ListSalesInput) => {

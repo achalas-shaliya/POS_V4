@@ -5,6 +5,7 @@ import { validateRequest } from '../../shared/middleware/validateRequest';
 import {
   loginSchema,
   refreshTokenSchema,
+  activeRoleSchema,
   createUserSchema,
   updateUserSchema,
   changePasswordSchema,
@@ -29,6 +30,8 @@ router.post('/refresh', validateRequest({ body: refreshTokenSchema }), ctrl.refr
 // ---------------------------------------------------------------------------
 router.post('/logout', authenticate, ctrl.logout);
 router.get('/me', authenticate, ctrl.getMe);
+router.get('/me/role-options', authenticate, ctrl.getRoleOptions);
+router.post('/me/active-role', authenticate, validateRequest({ body: activeRoleSchema }), ctrl.setActiveRole);
 router.get('/me/totp', authenticate, ctrl.getTotpStatus);
 router.post('/me/totp/setup', authenticate, ctrl.setupTotp);
 router.post('/me/totp/confirm', authenticate, validateRequest({ body: verifyTotpSchema }), ctrl.confirmTotp);

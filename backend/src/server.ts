@@ -71,6 +71,7 @@ app.use(
       'Authorization',
       'x-device-id',
       'x-device-fingerprint',
+      'x-active-role',
     ],
   }),
 );

@@ -5,6 +5,7 @@ import {
   checkoutSchema,
   voidSaleSchema,
   listSalesSchema,
+  listCreditSalesSchema,
   listCustomersSchema,
   createCustomerSchema,
   type CheckoutInput,
@@ -34,6 +35,16 @@ export const checkout = async (
 // ---------------------------------------------------------------------------
 // List & retrieve
 // ---------------------------------------------------------------------------
+
+export const listCreditSales = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const input = listCreditSalesSchema.parse(req.query);
+    const [data, total] = await svc.listCreditSales(input);
+    sendPaginated(res, data, { total, page: input.page, limit: input.limit }, 'Credit sales retrieved');
+  } catch (err) {
+    next(err);
+  }
+};
 
 export const listSales = async (
   req: Request,

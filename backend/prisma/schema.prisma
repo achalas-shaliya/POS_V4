@@ -516,6 +516,9 @@ model Sale {
   subtotal    Decimal @db.Decimal(12, 2) // sum of line subtotals
   discountAmt Decimal @default(0) @map("discount_amt") @db.Decimal(12, 2)
   total       Decimal @db.Decimal(12, 2) // subtotal - discountAmt
+  creditDueDate DateTime? @map("credit_due_date") @db.Date
+  creditBalance Decimal? @map("credit_balance") @db.Decimal(12, 2)
+  creditSettledAt DateTime? @map("credit_settled_at")
 
   note String? @db.VarChar(500)
 
@@ -551,6 +554,7 @@ model Sale {
   @@index([outletId, createdAt])
   @@index([cashierId, createdAt])
   @@index([customerId, createdAt])
+  @@index([creditDueDate, creditBalance])
   @@map("sales")
 }
 

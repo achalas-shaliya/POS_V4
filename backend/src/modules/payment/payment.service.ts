@@ -1,4 +1,5 @@
 import { prisma } from '../../config/database';
+import { randomUUID } from 'crypto';
 import { AppError, notFound } from '../../shared/middleware/errorHandler';
 import { SaleStatus, RepairStatus, PaymentStatus, RegisterStatus, CashMovementType } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
@@ -88,6 +89,60 @@ export const recordSalePayment = async (
   if (!sale) throw notFound('Sale');
   if (sale.status === SaleStatus.VOIDED) {
     throw new AppError('Cannot add payment to a voided sale', 400);
+  }
+
+  if (sale.creditDueDate) {
+    const amount = input.payments.reduce((sum, leg) => sum + leg.amount, 0);
+    if (input.payments.some((leg) => leg.amount < 0.01 || Math.abs(leg.amount * 100 - Math.round(leg.amount * 100)) > 0.000001)) {
+      throw new AppError('Payments must be at least 0.01 and have at most two decimal places', 400);
+    }
+    const paymentAmount = parseFloat(amount.toFixed(2));
+    const register = await prisma.cashRegister.findFirst({
+      where: { openedById: userId, outletId: sale.outletId, status: RegisterStatus.OPEN },
+      select: { id: true },
+    });
+    if (!register) throw new AppError('An open register at the sale outlet is required', 400);
+
+    return prisma.$transaction(async (dbTx) => {
+      const registers = await dbTx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM cash_registers WHERE id = ${register.id} AND status = 'OPEN' FOR UPDATE
+      `;
+      if (!registers.length) throw new AppError('The cash register is no longer open', 400);
+
+      const updated = await dbTx.sale.updateMany({
+        where: { id: sale.id, status: SaleStatus.COMPLETED, creditBalance: { gte: paymentAmount } },
+        data: { creditBalance: { decrement: paymentAmount } },
+      });
+      if (updated.count !== 1) throw new AppError('Payment exceeds the outstanding balance or the sale is no longer available', 400);
+
+      const current = await dbTx.sale.findUniqueOrThrow({ where: { id: sale.id }, select: { creditBalance: true } });
+      if (Number(current.creditBalance) === 0) {
+        await dbTx.sale.update({ where: { id: sale.id }, data: { creditSettledAt: new Date() } });
+      }
+
+      const transaction = await repo.createTransactionInTx(dbTx, {
+        txNo: `PAY-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${randomUUID().slice(0, 8).toUpperCase()}`,
+        entityType: 'SALE',
+        saleId: sale.id,
+        totalAmount: paymentAmount,
+        totalChange: 0,
+        note: input.note,
+        createdById: userId,
+        legs: buildLegsWithChange(input.payments, 0),
+      });
+      const cash = input.payments.filter((leg) => leg.method === 'CASH').reduce((sum, leg) => sum + leg.amount, 0);
+      if (cash > 0) {
+        await dbTx.cashMovement.create({ data: {
+          registerId: register.id,
+          createdById: userId,
+          type: CashMovementType.SALE_CASH,
+          amount: parseFloat(cash.toFixed(2)),
+          referenceId: transaction.id,
+          note: 'Credit sale settlement',
+        } });
+      }
+      return transaction;
+    });
   }
 
   // Determine outstanding balance

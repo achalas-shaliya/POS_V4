@@ -20,6 +20,7 @@ export interface AuthenticatedRequest extends Request {
     id: string;
     email: string;
     role: string;
+    accountRole?: string;
     permissions: string[];
     outletId?: string;
   };

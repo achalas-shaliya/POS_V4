@@ -45,6 +45,23 @@ export const findSaleById = (id: string) =>
 export const findSaleByReceiptNo = (receiptNo: string) =>
   prisma.sale.findUnique({ where: { receiptNo }, include: SALE_DETAIL_INCLUDE });
 
+export const listCreditSales = (skip: number, take: number, search: string | undefined, status: 'outstanding' | 'settled' | 'all') => {
+  const where: Prisma.SaleWhereInput = {
+    status: SaleStatus.COMPLETED,
+    creditDueDate: { not: null },
+    ...(status === 'outstanding' ? { creditBalance: { gt: 0 } } : {}),
+    ...(status === 'settled' ? { creditBalance: 0 } : {}),
+    ...(search?.trim() ? { OR: [
+      { receiptNo: { contains: search.trim() } },
+      { customer: { is: { OR: [{ name: { contains: search.trim() } }, { phone: { contains: search.trim() } }] } } },
+    ] } : {}),
+  };
+  return prisma.$transaction([
+    prisma.sale.findMany({ where, skip, take, include: SALE_DETAIL_INCLUDE, orderBy: [{ creditDueDate: 'asc' }, { id: 'asc' }] }),
+    prisma.sale.count({ where }),
+  ]);
+};
+
 export const listSales = (
   skip: number,
   take: number,
@@ -97,6 +114,8 @@ export const createSaleInTx = (
     subtotal: number;
     discountAmt: number;
     total: number;
+    creditDueDate?: Date;
+    creditBalance?: number;
     items: {
       itemId: string;
       quantity: number;
@@ -105,7 +124,7 @@ export const createSaleInTx = (
       subtotal: number;
       tierId?: string;
     }[];
-    payment: {
+    payment?: {
       txNo: string;
       totalAmount: number;
       totalChange: number;
@@ -128,8 +147,10 @@ export const createSaleInTx = (
       subtotal: data.subtotal,
       discountAmt: data.discountAmt,
       total: data.total,
+      creditDueDate: data.creditDueDate,
+      creditBalance: data.creditBalance,
       items: { create: data.items },
-      payments: {
+      ...(data.payment && { payments: {
         create: {
           txNo: data.payment.txNo,
           entityType: PaymentEntityType.SALE,
@@ -138,7 +159,7 @@ export const createSaleInTx = (
           createdById: data.cashierId,
           legs: { create: data.payment.legs },
         },
-      },
+      } }),
     },
     include: SALE_DETAIL_INCLUDE,
   });

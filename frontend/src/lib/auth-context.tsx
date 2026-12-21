@@ -46,6 +46,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, []);
 
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== "pos.session" || !user) return;
+      const session = getSession();
+      if (session?.user.id === user.id && session.user.role !== user.role) {
+        window.location.assign("/dashboard");
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [user]);
+
   // Register the session-expired hook so the API layer can trigger a redirect.
   useEffect(() => {
     setSessionExpiredCallback(() => {

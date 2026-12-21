@@ -1,5 +1,15 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Credit sales
+
+Select **Sell on credit** at checkout, enter the customer name and phone and a settlement date, and optionally collect a partial payment. Sales History labels credit bills as outstanding, overdue, or settled. Credit Sales in the dashboard lists outstanding and settled sales and allows staff with `payments:create` to record installments. An open register at the sale's outlet is required.
+
+Returns and voids are unavailable for credit sales, including settled credit sales. Staff with `inventory:manage` can review and manually send a WhatsApp free-text reminder; Meta's customer-service window restrictions apply. Apply backend Prisma migrations before using this feature.
+
+## Developer role
+
+Apply the backend migrations, then assign the DEVELOPER role to an existing user in Admin and sign in again as that user. Developers have all permissions and can select an active role in the dashboard sidebar, including returning to DEVELOPER. The selection is shared across tabs in the same browser session; transactions are real and remain attributed to the Developer account. Mutation logs record the active role. Discount approvals still require an enrolled authenticator.
+
 ## Getting Started
 
 First, run the development server:

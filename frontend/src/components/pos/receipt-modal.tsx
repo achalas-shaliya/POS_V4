@@ -22,6 +22,7 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
   const [mounted, setMounted] = useState(false);
   const [whatsappStatus, setWhatsappStatus] = useState<string | null>(null);
   const [sendingWhatsapp, setSendingWhatsapp] = useState(false);
+  const [sendingTemplate, setSendingTemplate] = useState(false);
   useEffect(() => { setMounted(true); }, []);
 
   if (!receipt) return null;
@@ -46,6 +47,36 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
       setWhatsappStatus(err instanceof Error ? err.message : "Failed to send WhatsApp message.");
     } finally {
       setSendingWhatsapp(false);
+    }
+  };
+
+  const sendOrderTemplate = async () => {
+    if (!receipt.customer?.phone) {
+      setWhatsappStatus("Customer phone is not available.");
+      return;
+    }
+
+    setSendingTemplate(true);
+    setWhatsappStatus(null);
+    try {
+      await api.sendWhatsAppNotification({
+        recipientPhone: receipt.customer.phone,
+        type: "POS_BILL",
+        referenceType: "SALE",
+        referenceId: receipt.id,
+        message: `Hi ${receipt.customer.name}, Thank you for your purchase! Your order number is ${receipt.receiptNo}. Estimated delivery: 3-5 business days.`,
+        templateName: "jaspers_market_order_confirmation_v1",
+        templateParameters: [
+          receipt.customer.name,
+          receipt.receiptNo,
+          "3-5 business days",
+        ],
+      });
+      setWhatsappStatus("Order confirmation template sent.");
+    } catch (err) {
+      setWhatsappStatus(err instanceof Error ? err.message : "Failed to send order confirmation template.");
+    } finally {
+      setSendingTemplate(false);
     }
   };
 
@@ -115,6 +146,11 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
             {receipt.customer?.phone && (
               <button type="button" onClick={sendWhatsapp} disabled={sendingWhatsapp} className="btn-secondary flex-1 disabled:opacity-50">
                 {sendingWhatsapp ? "Sending…" : "WhatsApp"}
+              </button>
+            )}
+            {receipt.customer?.phone && (
+              <button type="button" onClick={sendOrderTemplate} disabled={sendingTemplate} className="btn-secondary flex-1 disabled:opacity-50">
+                {sendingTemplate ? "Sending…" : "Template"}
               </button>
             )}
             <button
@@ -245,6 +281,12 @@ function ReceiptBody({
         )}
         {totalCashPaid > 0 && Number(receipt.total) < totalCashPaid && (
           <Row label="Change" value={money(totalChange)} className="font-semibold" />
+        )}
+        {receipt.creditDueDate && (
+          <>
+            <Row label="Outstanding" value={money(receipt.creditBalance ?? 0)} className="font-semibold" />
+            <Row label="Due date" value={receipt.creditDueDate.slice(0, 10)} />
+          </>
         )}
       </div>
 

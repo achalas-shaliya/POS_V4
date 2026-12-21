@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
+import { api } from "@/lib/api";
 
 // Each nav item declares the permission required to see it (null = any logged-in user).
 const NAV_ITEMS = [
@@ -12,6 +13,7 @@ const NAV_ITEMS = [
   { href: "/dashboard/sales", label: "POS", permission: "sales:read" },
   { href: "/dashboard/third-party-bills", label: "Third-Party Bills", permission: "sales:read" },
   { href: "/dashboard/sales-history", label: "Sales History", permission: "sales:read" },
+  { href: "/dashboard/credit", label: "Credit Sales", permission: "sales:read" },
   { href: "/dashboard/print-queue", label: "Print Queue", permission: "sales:read" },
   { href: "/dashboard/repairs", label: "Repairs", permission: "repairs:read" },
   { href: "/dashboard/inventory", label: "Inventory", permission: "inventory:read" },
@@ -29,6 +31,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [roleOptions, setRoleOptions] = useState<Array<{ id: string; name: string }>>([]);
+  const [roleError, setRoleError] = useState("");
+  const [switchingRole, setSwitchingRole] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !user) {
@@ -41,6 +46,17 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     setSidebarOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    if (user?.accountRole !== "DEVELOPER") return;
+    let active = true;
+    api.getRoleOptions()
+      .then((roles) => { if (active) setRoleOptions(roles); })
+      .catch((error: unknown) => {
+        if (active) setRoleError(error instanceof Error ? error.message : "Could not load roles.");
+      });
+    return () => { active = false; };
+  }, [user?.accountRole]);
+
   if (isLoading || !user) return null;
 
   const visibleNav = NAV_ITEMS.filter(
@@ -50,6 +66,18 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const handleLogout = async () => {
     await logout();
     router.push("/login");
+  };
+
+  const handleRoleChange = async (roleId: string) => {
+    setSwitchingRole(true);
+    setRoleError("");
+    try {
+      await api.setActiveRole(roleId || null);
+      window.location.assign("/dashboard");
+    } catch (error) {
+      setRoleError(error instanceof Error ? error.message : "Could not switch roles.");
+      setSwitchingRole(false);
+    }
   };
 
   const sidebarContent = (
@@ -75,6 +103,25 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <p className="truncate text-sm font-medium">{user.fullName}</p>
         <p className="truncate text-xs text-muted">{user.email}</p>
         <p className="mt-0.5 text-xs capitalize text-muted">{user.role}</p>
+        {user.accountRole === "DEVELOPER" && (
+          <div className="mt-3">
+            <label htmlFor="active-role" className="text-xs font-medium text-muted">Active role</label>
+            <select
+              id="active-role"
+              value={api.getSession()?.activeRoleId ?? ""}
+              onChange={(event) => void handleRoleChange(event.target.value)}
+              disabled={switchingRole}
+              className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 text-sm"
+            >
+              <option value="">DEVELOPER (full access)</option>
+              {roleOptions.filter((role) => role.name !== "DEVELOPER").map((role) => (
+                <option key={role.id} value={role.id}>{role.name}</option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-muted">Changes are real and recorded under your account.</p>
+            {roleError && <p role="alert" className="mt-1 text-xs text-rose-600">{roleError}</p>}
+          </div>
+        )}
         <button
           type="button"
           onClick={handleLogout}

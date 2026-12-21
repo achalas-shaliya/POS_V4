@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as service from './auth.service';
 import { sendSuccess, sendCreated, sendNoContent, sendPaginated } from '../../shared/utils/response';
+import { forbidden } from '../../shared/middleware/errorHandler';
 import { getPaginationArgs, paginationSchema } from '../../shared/utils/pagination';
 import type { AuthenticatedRequest } from '../../shared/types';
 import type {
@@ -66,11 +67,26 @@ export const getMe = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const profile = await service.getMe(req.user!.id);
+    const profile = await service.getMe(req.user!.id, req.user!);
     sendSuccess(res, profile, 'Profile retrieved');
   } catch (err) {
     next(err);
   }
+};
+
+export const getRoleOptions = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    if (req.user!.accountRole !== 'DEVELOPER') throw forbidden('Only Developers can switch roles');
+    sendSuccess(res, await service.listRoleOptions(), 'Roles retrieved');
+  } catch (err) { next(err); }
+};
+
+export const setActiveRole = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    if (req.user!.accountRole !== 'DEVELOPER') throw forbidden('Only Developers can switch roles');
+    const result = await service.getActiveRole(req.body.roleId as string | null);
+    sendSuccess(res, result, 'Active role changed');
+  } catch (err) { next(err); }
 };
 
 export const getTotpStatus = async (
@@ -90,7 +106,7 @@ export const setupTotp = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const setup = await service.setupTotp(req.user!.id);
+    const setup = await service.setupTotp(req.user!.id, req.user!.role);
     sendSuccess(res, setup, 'Authenticator setup created');
   } catch (err) { next(err); }
 };
@@ -102,7 +118,7 @@ export const confirmTotp = async (
 ): Promise<void> => {
   try {
     const input = req.body as VerifyTotpInput;
-    const result = await service.confirmTotp(req.user!.id, input.code);
+    const result = await service.confirmTotp(req.user!.id, input.code, req.user!.role);
     sendSuccess(res, result, 'Authenticator enabled');
   } catch (err) { next(err); }
 };

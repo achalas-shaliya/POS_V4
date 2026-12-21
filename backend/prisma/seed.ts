@@ -69,6 +69,11 @@ const allPermissionNames = permissionSeeds.map((p) => p.name);
 
 const roleSeeds: RoleSeed[] = [
   {
+    name: 'DEVELOPER',
+    description: 'Full access with role switching',
+    permissionNames: allPermissionNames,
+  },
+  {
     name: 'SUPER_ADMIN',
     description: 'Full access to all modules',
     permissionNames: allPermissionNames,

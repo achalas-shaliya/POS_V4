@@ -574,7 +574,7 @@ export function AdminScreen() {
       </div>
 
       {loading ? <p className="text-sm text-muted">Loading administration workspace...</p> : null}
-      {(session?.user?.role === "MANAGER" || session?.user?.role === "SUPER_ADMIN") && (
+      {(session?.user?.role === "MANAGER" || session?.user?.role === "SUPER_ADMIN" || session?.user?.role === "DEVELOPER") && (
         <div className="rounded-[24px] border border-line bg-white p-4 xl:shrink-0">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
@@ -795,17 +795,19 @@ export function AdminScreen() {
                           <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand">
                             {memberCount} members
                           </span>
-                          <button
+                          {role.name !== "DEVELOPER" && <button
                             type="button"
                             onClick={() => startEditingRole(role)}
                             className="rounded-xl border border-line bg-white px-3 py-1 text-xs font-semibold text-ink hover:border-brand hover:text-brand"
                           >
                             Edit permissions
-                          </button>
+                          </button>}
                         </div>
                       </div>
                       <div className="mt-4 flex flex-wrap gap-2">
-                        {(role.permissions ?? []).map((permission) => (
+                        {role.name === "DEVELOPER" ? (
+                          <span className="text-xs font-medium text-muted">All current permissions</span>
+                        ) : (role.permissions ?? []).map((permission) => (
                           <span
                             key={permission.permission.id}
                             className="rounded-full border border-line bg-white px-3 py-1 text-xs font-medium text-muted"
@@ -1125,9 +1127,10 @@ export function AdminScreen() {
               onChange={(event) => setNotificationForm((current) => ({ ...current, templateLanguage: event.target.value }))}
               className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none"
             >
+              <option value="en_US">English (US)</option>
               <option value="en">English</option>
-              <option value="si">Sinhala</option>
-              <option value="ta">Tamil</option>
+              <option value="si_LK">Sinhala (Sri Lanka)</option>
+              <option value="ta_LK">Tamil (Sri Lanka)</option>
             </select>
           </div>
 
@@ -1175,7 +1178,7 @@ export function AdminScreen() {
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-semibold text-ink">{log.user.fullName}</p>
-                          <p className="text-xs text-muted">{log.user.role.name} · {log.ipAddress || "Unknown IP"}</p>
+                          <p className="text-xs text-muted">{typeof log.metadata?.activeRole === "string" ? log.metadata.activeRole : log.user.role.name} · {log.ipAddress || "Unknown IP"}</p>
                         </td>
                         <td className="px-4 py-3">
                           <p className="font-mono text-xs font-semibold">{log.action}</p>
