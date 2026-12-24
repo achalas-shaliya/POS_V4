@@ -209,14 +209,13 @@ function ReceiptBody({
           <img
             src={receipt.outlet.logoUrl}
             alt={`${receipt.outlet.name} logo`}
-            className="mx-auto mb-3 object-contain"
-            style={{ height: "24mm", width: "56mm", maxWidth: "56mm", printColorAdjust: "exact" }}
+            className="mx-auto object-contain"
+            style={{ height: "32mm", width: "48mm", maxWidth: "48mm", objectFit: "contain", printColorAdjust: "exact" }}
           />
         )}
-        <p className="text-sm font-bold uppercase tracking-widest">{receipt.outlet.name}</p>
-        {receipt.outlet.address && <p className="mt-0.5 text-[10px] text-gray-500">{receipt.outlet.address}</p>}
-        {receipt.outlet.phone && <p className="text-[10px] text-gray-500">{receipt.outlet.phone}</p>}
-        <p className="mt-0.5 text-[10px] text-gray-500">Point of Sale Receipt</p>
+        <p className="text-lg font-bold uppercase leading-tight">{receipt.outlet.name}</p>
+        {receipt.outlet.address && <p className="mt-1 text-xs font-semibold leading-tight text-black">{receipt.outlet.address}</p>}
+        {receipt.outlet.phone && <p className="mt-0.5 text-xs font-bold text-black">Tel: {receipt.outlet.phone}</p>}
       </div>
 
       <Divider />
@@ -301,6 +300,7 @@ function ReceiptBody({
       <Barcode value={receipt.receiptNo} />
       <Divider />
       <p className="text-center text-gray-400">Thank you for your purchase!</p>
+      <p className="text-center text-[10px] text-gray-500">System by Sudo Solutions (Pvt) Ltd.</p>
       <div className="border-t-2 border-dashed border-black" />
       {/* <FeedSpacer heightMm={RECEIPT_BOTTOM_TEAR_SPACE_MM} /> */}
     </div>
