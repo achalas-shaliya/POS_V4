@@ -1,0 +1,137 @@
+name: Build frontend deployment artifact
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy the build to shared hosting
+        type: boolean
+        default: true
+
+concurrency:
+  group: frontend-shared-hosting
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL || 'https://api-2.sagaramobile.com.lk/api/v1' }}
+      NEXT_TELEMETRY_DISABLED: 1
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Check API URL
+        run: |
+          if [ -z "$NEXT_PUBLIC_API_BASE_URL" ]; then
+            echo 'Set the NEXT_PUBLIC_API_BASE_URL repository variable before running this workflow.' >&2
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Package standalone server
+        run: |
+          test -f .next/standalone/server.js
+          mkdir -p .next/standalone/.next
+          cp -R .next/static .next/standalone/.next/
+          cp -R public .next/standalone/
+          tar -czf "$RUNNER_TEMP/frontend-standalone.tar.gz" -C .next/standalone .
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-standalone-linux
+          path: ${{ runner.temp }}/frontend-standalone.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install SSH password support
+        if: ${{ inputs.deploy }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y sshpass
+
+      - name: Configure SSH host verification
+        if: ${{ inputs.deploy }}
+        env:
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ] || [ -z "$SSHPASS" ]; then
+            echo 'Set DEPLOY_SSH_PASSWORD and DEPLOY_SSH_KNOWN_HOSTS in GitHub Secrets.' >&2
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Upload deployment archive
+        if: ${{ inputs.deploy }}
+        env:
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          sshpass -e scp -P 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
+            "$RUNNER_TEMP/frontend-standalone.tar.gz" \
+            "sagaramo@sg4.hglk.link:.pos-frontend-upload-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+
+      - name: Activate release and request cPanel restart
+        if: ${{ inputs.deploy }}
+        env:
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          sshpass -e ssh -p 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
+            sagaramo@sg4.hglk.link \
+            "sh -s -- '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT'" <<'REMOTE'
+          set -eu
+          archive="$HOME/.pos-frontend-upload-$1-$2.tar.gz"
+          release="$HOME/pos-frontend-releases/$1-$2"
+          current="$HOME/pos-frontend-current"
+          next_link="$HOME/.pos-frontend-current-$1-$2"
+          previous=''
+
+          if [ -e "$current" ] && [ ! -L "$current" ]; then
+            echo 'Deployment path already exists and is not a symbolic link.' >&2
+            exit 1
+          fi
+          if [ -L "$current" ]; then
+            previous=$(readlink "$current")
+            case "$previous" in
+              "$HOME"/pos-frontend-releases/*) ;;
+              *) echo 'Existing deployment link points outside the releases directory.' >&2; exit 1 ;;
+            esac
+          fi
+          mkdir -p "$HOME/pos-frontend-releases"
+          mkdir "$release"
+          tar -xzf "$archive" -C "$release"
+          test -f "$release/server.js"
+          test -d "$release/.next/static"
+          mkdir -p "$release/tmp"
+          ln -s "$release" "$next_link"
+          mv -Tf "$next_link" "$current"
+          touch "$current/tmp/restart.txt"
+          if [ -n "$previous" ] && [ -d "$previous/tmp" ]; then
+            touch "$previous/tmp/restart.txt"
+          fi
+          rm -f "$archive"
+          REMOTE
