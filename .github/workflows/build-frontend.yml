@@ -53,6 +53,7 @@ jobs:
       - name: Package standalone server
         run: |
           test -f .next/standalone/server.js
+          npm --prefix .next/standalone pkg set 'scripts.start=node server.js'
           mkdir -p .next/standalone/.next
           cp -R .next/static .next/standalone/.next/
           cp -R public .next/standalone/
