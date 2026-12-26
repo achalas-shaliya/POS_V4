@@ -13,6 +13,9 @@ export const createThirdPartyBillSchema = z.object({
   note: z.string().trim().max(500).optional(),
   customerName: z.string().trim().max(100).optional(),
   customerPhone: z.string().trim().max(20).optional(),
+}).refine((data) => data.feeAmount <= data.billAmount, {
+  message: 'Service fee cannot exceed bill amount. Check that the amounts were not entered in reverse.',
+  path: ['feeAmount'],
 });
 
 export const listThirdPartyBillsSchema = paginationSchema.extend({

@@ -187,7 +187,7 @@ export type PrintJobRecord = {
   entityId: string;
   billNo: string;
   status: "PENDING" | "PRINTED" | "CANCELLED";
-  outlet: { id: string; name: string };
+  outlet: { id: string; name: string; address?: string | null; phone?: string | null; logoUrl?: string | null };
   requestedBy: { id: string; fullName: string };
   printedBy?: { id: string; fullName: string } | null;
   printedAt?: string | null;
@@ -220,7 +220,7 @@ export type ThirdPartyBillRecord = {
   note?: string | null;
   voidedAt?: string | null;
   voidReason?: string | null;
-  outlet: { id: string; name: string };
+  outlet: { id: string; name: string; address?: string | null; phone?: string | null; logoUrl?: string | null };
   cashier: { id: string; fullName: string };
   voidedBy?: { id: string; fullName: string } | null;
   createdAt: string;

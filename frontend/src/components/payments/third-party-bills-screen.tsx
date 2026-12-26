@@ -88,6 +88,10 @@ export function ThirdPartyBillsScreen() {
       setError("Select an outlet, enter a provider, and enter the bill amount.");
       return;
     }
+    if (parsedFeeAmount > parsedBillAmount) {
+      setError("Service fee is greater than the bill amount. Check whether the amounts were entered in reverse.");
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -190,7 +194,7 @@ export function ThirdPartyBillsScreen() {
             </label>
             <label className="space-y-1 text-xs font-medium text-muted">
               <span>Service fee</span>
-              <input type="number" min="0" step="0.01" value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} placeholder="0.00" className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none" />
+              <input type="number" min="0" max={billAmount || undefined} step="0.01" value={feeAmount} onChange={(event) => setFeeAmount(event.target.value)} placeholder="0.00" className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none" />
             </label>
           </div>
 
