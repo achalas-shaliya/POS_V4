@@ -112,9 +112,9 @@ jobs:
             "sh -s -- '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT'" <<'REMOTE'
           set -eu
           archive="$HOME/.pos-frontend-upload-$1-$2.tar.gz"
-          release="$HOME/pos-frontend-build"
+          release="$HOME/pos-frontend-runtime"
           current="$HOME/pos-frontend-current"
-          app_root="$HOME/repositories/POS_V4/frontend"
+          app_root="$HOME/pos-frontend-build"
           bootstrap="$app_root/pos-hosting-server.cjs"
           previous=''
 
@@ -129,7 +129,7 @@ jobs:
           if [ -L "$current" ]; then
             previous=$(readlink "$current")
             case "$previous" in
-              "$HOME"/pos-frontend-releases/*|"$release") ;;
+              "$HOME"/pos-frontend-releases/*|"$app_root"|"$release") ;;
               *) echo 'Existing deployment link points outside the managed build directories.' >&2; exit 1 ;;
             esac
           fi
