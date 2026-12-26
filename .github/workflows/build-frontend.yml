@@ -112,9 +112,8 @@ jobs:
             "sh -s -- '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT'" <<'REMOTE'
           set -eu
           archive="$HOME/.pos-frontend-upload-$1-$2.tar.gz"
-          release="$HOME/pos-frontend-releases/$1-$2"
+          release="$HOME/pos-frontend-build"
           current="$HOME/pos-frontend-current"
-          next_link="$HOME/.pos-frontend-current-$1-$2"
           app_root="$HOME/repositories/POS_V4/frontend"
           bootstrap="$app_root/pos-hosting-server.cjs"
           previous=''
@@ -130,32 +129,53 @@ jobs:
           if [ -L "$current" ]; then
             previous=$(readlink "$current")
             case "$previous" in
-              "$HOME"/pos-frontend-releases/*) ;;
-              *) echo 'Existing deployment link points outside the releases directory.' >&2; exit 1 ;;
+              "$HOME"/pos-frontend-releases/*|"$release") ;;
+              *) echo 'Existing deployment link points outside the managed build directories.' >&2; exit 1 ;;
             esac
           fi
-          mkdir -p "$HOME/pos-frontend-releases"
-          mkdir "$release"
-          tar -xzf "$archive" -C "$release"
-          test -f "$release/server.js"
-          test -d "$release/.next/static"
-          test -f "$release/pos-hosting-server.cjs"
+          if [ -e "$release" ] || [ -L "$release" ]; then
+            if [ ! -d "$release" ] || [ -L "$release" ] || [ ! -f "$release/.pos-frontend-managed" ]; then
+              echo 'The build folder exists but is not managed by this workflow; refusing to replace it.' >&2
+              exit 1
+            fi
+          fi
+          staging=$(mktemp -d "$HOME/.pos-frontend-stage.XXXXXXXX")
+          mkdir "$staging/build"
+          tar -xzf "$archive" -C "$staging/build"
+          test -f "$staging/build/server.js"
+          test -d "$staging/build/.next/static"
+          test -f "$staging/build/pos-hosting-server.cjs"
           if [ -e "$bootstrap" ] || [ -L "$bootstrap" ]; then
-            if [ ! -f "$bootstrap" ] || ! cmp -s "$release/pos-hosting-server.cjs" "$bootstrap"; then
+            if [ ! -f "$bootstrap" ] || ! cmp -s "$staging/build/pos-hosting-server.cjs" "$bootstrap"; then
               echo 'The cPanel startup file already exists with different content; refusing to overwrite it.' >&2
               exit 1
             fi
           else
-            cp "$release/pos-hosting-server.cjs" "$bootstrap"
+            cp "$staging/build/pos-hosting-server.cjs" "$bootstrap"
           fi
-          mkdir -p "$release/tmp"
+          touch "$staging/build/.pos-frontend-managed"
+          mkdir -p "$staging/build/tmp"
           mkdir -p "$app_root/tmp"
-          ln -s "$release" "$next_link"
-          mv -Tf "$next_link" "$current"
+          ln -s "$release" "$staging/current"
+          if [ -d "$release" ]; then
+            mv "$release" "$staging/previous"
+          fi
+          if ! mv "$staging/build" "$release"; then
+            if [ -d "$staging/previous" ]; then mv "$staging/previous" "$release"; fi
+            exit 1
+          fi
+          if ! mv -Tf "$staging/current" "$current"; then
+            mv "$release" "$staging/failed-build"
+            if [ -d "$staging/previous" ]; then mv "$staging/previous" "$release"; fi
+            exit 1
+          fi
           touch "$app_root/tmp/restart.txt"
           touch "$current/tmp/restart.txt"
-          if [ -n "$previous" ] && [ -d "$previous/tmp" ]; then
+          if [ -d "$staging/previous/tmp" ]; then
+            touch "$staging/previous/tmp/restart.txt"
+          elif [ -n "$previous" ] && [ -d "$previous/tmp" ]; then
             touch "$previous/tmp/restart.txt"
           fi
           rm -f "$archive"
+          rm -rf "$staging"
           REMOTE
