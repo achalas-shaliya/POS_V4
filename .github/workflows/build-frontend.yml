@@ -57,6 +57,7 @@ jobs:
           mkdir -p .next/standalone/.next
           cp -R .next/static .next/standalone/.next/
           cp -R public .next/standalone/
+          cp ../.github/deploy/pos-hosting-server.cjs .next/standalone/
           tar -czf "$RUNNER_TEMP/frontend-standalone.tar.gz" -C .next/standalone .
 
       - name: Upload deployment artifact
@@ -114,8 +115,14 @@ jobs:
           release="$HOME/pos-frontend-releases/$1-$2"
           current="$HOME/pos-frontend-current"
           next_link="$HOME/.pos-frontend-current-$1-$2"
+          app_root="$HOME/repositories/POS_V4/frontend"
+          bootstrap="$app_root/pos-hosting-server.cjs"
           previous=''
 
+          if [ ! -d "$app_root" ]; then
+            echo 'The existing cPanel application root was not found.' >&2
+            exit 1
+          fi
           if [ -e "$current" ] && [ ! -L "$current" ]; then
             echo 'Deployment path already exists and is not a symbolic link.' >&2
             exit 1
@@ -132,9 +139,20 @@ jobs:
           tar -xzf "$archive" -C "$release"
           test -f "$release/server.js"
           test -d "$release/.next/static"
+          test -f "$release/pos-hosting-server.cjs"
+          if [ -e "$bootstrap" ] || [ -L "$bootstrap" ]; then
+            if [ ! -f "$bootstrap" ] || ! cmp -s "$release/pos-hosting-server.cjs" "$bootstrap"; then
+              echo 'The cPanel startup file already exists with different content; refusing to overwrite it.' >&2
+              exit 1
+            fi
+          else
+            cp "$release/pos-hosting-server.cjs" "$bootstrap"
+          fi
           mkdir -p "$release/tmp"
+          mkdir -p "$app_root/tmp"
           ln -s "$release" "$next_link"
           mv -Tf "$next_link" "$current"
+          touch "$app_root/tmp/restart.txt"
           touch "$current/tmp/restart.txt"
           if [ -n "$previous" ] && [ -d "$previous/tmp" ]; then
             touch "$previous/tmp/restart.txt"
