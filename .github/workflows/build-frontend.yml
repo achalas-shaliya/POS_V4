@@ -78,8 +78,13 @@ jobs:
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
           SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
         run: |
-          if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ] || [ -z "$SSHPASS" ]; then
-            echo 'Set DEPLOY_SSH_PASSWORD and DEPLOY_SSH_KNOWN_HOSTS in GitHub Secrets.' >&2
+          if [ -z "$SSHPASS" ]; then
+            echo 'DEPLOY_SSH_PASSWORD is missing or empty.' >&2
+            exit 1
+          fi
+          echo 'DEPLOY_SSH_PASSWORD is available.'
+          if [ -z "$DEPLOY_SSH_KNOWN_HOSTS" ]; then
+            echo 'DEPLOY_SSH_KNOWN_HOSTS is missing or empty.' >&2
             exit 1
           fi
           install -d -m 700 "$HOME/.ssh"
