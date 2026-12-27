@@ -22,16 +22,20 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
       - name: Install backend dependencies
         working-directory: backend
+        env:
+          DATABASE_URL: mysql://build:build@127.0.0.1:3306/pos_build
         run: npm ci
 
       - name: Generate Prisma client and build
         working-directory: backend
+        env:
+          DATABASE_URL: mysql://build:build@127.0.0.1:3306/pos_build
         run: |
           npx prisma generate
           npm run build
