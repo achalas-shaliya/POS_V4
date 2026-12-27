@@ -1,5 +1,5 @@
 import { Request, Response } from 'express';
-import { SerialPort } from 'serialport';
+import type { SerialPort } from 'serialport';
 import { env } from '../../config/env';
 
 // ESC/POS drawer-kick command: ESC p <pin> <t1> <t2>
@@ -17,7 +17,8 @@ export async function openCashDrawer(req: Request, res: Response): Promise<void>
   let port: SerialPort | null = null;
 
   try {
-    port = new SerialPort({ path: portPath, baudRate: 9600, autoOpen: false });
+    const { SerialPort: SerialPortRuntime } = await import('serialport');
+    port = new SerialPortRuntime({ path: portPath, baudRate: 9600, autoOpen: false });
 
     await new Promise<void>((resolve, reject) => {
       port!.open((err) => (err ? reject(err) : resolve()));
