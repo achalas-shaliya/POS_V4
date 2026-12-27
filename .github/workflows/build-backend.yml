@@ -99,11 +99,58 @@ jobs:
           cp "$app_root/package-host.json" "$staging/build/package-host.json" 2>/dev/null || true
 
           cd "$staging/build"
+
+          # cPanel SSH sessions do not inherit the Node.js virtualenv activated by the app.
+          # Load the app virtualenv when available, then fall back to cPanel system Node bins.
+          node_loaded=false
+          for activate in "$HOME"/nodevenv/*/22/bin/activate "$HOME"/nodevenv/*/24/bin/activate "$HOME"/nodevenv/*/26/bin/activate; do
+            if [ -f "$activate" ]; then
+              . "$activate"
+              node_loaded=true
+              break
+            fi
+          done
+
+          if [ "$node_loaded" != true ] && ! command -v node >/dev/null 2>&1; then
+            for node_bin in /opt/cpanel/ea-nodejs*/bin/node; do
+              if [ -x "$node_bin" ]; then
+                candidate_major=$($node_bin -p "parseInt(process.versions.node.split('.')[0], 10)")
+                if [ "$candidate_major" -ge 22 ]; then
+                  node_dir=$(dirname "$node_bin")
+                  export PATH="$node_dir:$PATH"
+                  break
+                fi
+              fi
+            done
+          fi
+
+          if ! command -v node >/dev/null 2>&1; then
+            echo 'Node.js was not found in the cPanel SSH environment.' >&2
+            echo 'Configure the cPanel Node.js app to use Node 22+ and activate it, or install Node 22+ for SSH.' >&2
+            exit 127
+          fi
+
           node_major=$(node -p "parseInt(process.versions.node.split('.')[0], 10)")
           if [ "$node_major" -lt 22 ]; then
             echo "Shared-host Node.js must be 22 or newer. Current: $(node --version)" >&2
             exit 1
           fi
+
+          if ! command -v npm >/dev/null 2>&1; then
+            npm_bin=$(find "$HOME/nodevenv" /opt/cpanel -path '*/bin/npm' -type f 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$npm_bin" ]; then
+              export PATH="$(dirname "$npm_bin"):$PATH"
+            fi
+          fi
+
+          if ! command -v npm >/dev/null 2>&1 || ! command -v npx >/dev/null 2>&1; then
+            echo 'npm/npx was not found after Node.js activation.' >&2
+            echo 'Use a cPanel Node 22+ application environment that provides npm and npx.' >&2
+            exit 127
+          fi
+
+          echo "Using $(node --version) at $(command -v node)"
+          echo "Using $(npm --version) at $(command -v npm)"
           npm ci
           npx prisma generate
           npx prisma migrate deploy
