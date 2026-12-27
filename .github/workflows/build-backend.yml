@@ -114,7 +114,7 @@ jobs:
         env:
           SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
         run: |
-          sshpass -e scp -P 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
+          sshpass -e scp -O -P 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
             "$RUNNER_TEMP/backend-release.tar.gz" \
             "sagaramo@sg4.hglk.link:.pos-backend-upload-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
 
