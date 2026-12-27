@@ -1,5 +1,5 @@
 # ─── Stage 1: build ──────────────────────────────────────────────────────────
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 
 # Build tools required by @serialport/bindings-cpp native module
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -20,7 +20,7 @@ RUN npx prisma generate
 RUN npm run build
 
 # ─── Stage 2: production image ───────────────────────────────────────────────
-FROM node:20-slim AS runner
+FROM node:22-slim AS runner
 
 # openssl is required by Prisma at runtime
 RUN apt-get update && apt-get install -y --no-install-recommends openssl \
