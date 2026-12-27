@@ -49,6 +49,7 @@ Required secrets:
 
 - `DEPLOY_SSH_PASSWORD`
 - `DEPLOY_SSH_KNOWN_HOSTS`
+- `PRODUCTION_DATABASE_URL` - production MariaDB URL used by GitHub Actions for `prisma migrate deploy`, for example `mysql://user:password@host:3306/database`
 
 The SSH host currently used is:
 
@@ -66,12 +67,12 @@ Run **Build and deploy backend** from GitHub Actions.
 
 The workflow:
 
-1. Builds the TypeScript backend.
+1. Builds the TypeScript backend and generated Prisma client on GitHub Ubuntu runners.
 2. Packages Prisma migrations and the compiled `dist` directory.
 3. Preserves `<BACKEND_APP_ROOT>/.env`.
-4. Runs `npm ci` on the host.
-5. Runs `npx prisma generate`.
-6. Runs `npx prisma migrate deploy`.
+4. Bundles Ubuntu-built `node_modules` with the release; cPanel does not run `npm ci` or native builds.
+5. Runs `npx prisma generate` in GitHub Actions.
+6. Runs `npx prisma migrate deploy` in GitHub Actions using `PRODUCTION_DATABASE_URL`.
 7. Activates `pos-backend-current` only after migration succeeds.
 8. Updates `app.js` to start the active release.
 9. Touches cPanel restart markers.

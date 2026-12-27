@@ -35,10 +35,18 @@ jobs:
       - name: Generate Prisma client and build
         working-directory: backend
         env:
-          DATABASE_URL: mysql://build:build@127.0.0.1:3306/pos_build
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL || 'mysql://build:build@127.0.0.1:3306/pos_build' }}
         run: |
           npx prisma generate
           npm run build
+
+      - name: Deploy production database migrations
+        working-directory: backend
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          test -n "$DATABASE_URL" || { echo 'PRODUCTION_DATABASE_URL GitHub secret is missing.' >&2; exit 1; }
+          npx prisma migrate deploy
 
       - name: Package backend release
         run: |
@@ -146,10 +154,7 @@ jobs:
           fi
 
           echo "Using $(node --version) at $(command -v node)"
-          echo "Using bundled dependencies; skipping cPanel npm ci and native builds"
-          test -x "$staging/build/node_modules/.bin/prisma"
-          "$staging/build/node_modules/.bin/prisma" generate
-          "$staging/build/node_modules/.bin/prisma" migrate deploy
+          echo "Using bundled dependencies; migrations were completed by GitHub Actions"
 
           cd "$HOME"
           touch "$staging/build/.pos-backend-managed"
