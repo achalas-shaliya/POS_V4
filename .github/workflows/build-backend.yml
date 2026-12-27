@@ -43,10 +43,48 @@ jobs:
       - name: Deploy production database migrations
         working-directory: backend
         env:
-          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
         run: |
-          test -n "$DATABASE_URL" || { echo 'PRODUCTION_DATABASE_URL GitHub secret is missing.' >&2; exit 1; }
-          npx prisma migrate deploy
+          test -n "$PRODUCTION_DATABASE_URL" || { echo 'PRODUCTION_DATABASE_URL GitHub secret is missing.' >&2; exit 1; }
+          test -n "$SSHPASS" || { echo 'DEPLOY_SSH_PASSWORD GitHub secret is missing.' >&2; exit 1; }
+          test -n "$DEPLOY_SSH_KNOWN_HOSTS" || { echo 'DEPLOY_SSH_KNOWN_HOSTS GitHub secret is missing.' >&2; exit 1; }
+
+          sudo apt-get update
+          sudo apt-get install -y sshpass
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+          tunnel_pid=''
+          trap 'if [ -n "$tunnel_pid" ]; then kill "$tunnel_pid" 2>/dev/null || true; fi' EXIT
+
+          sshpass -e ssh -p 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
+            -o ExitOnForwardFailure=yes -N -L 127.0.0.1:13306:127.0.0.1:3306 \
+            sagaramo@sg4.hglk.link &
+          tunnel_pid=$!
+
+          for attempt in $(seq 1 30); do
+            if bash -c 'exec 3<>/dev/tcp/127.0.0.1/13306' 2>/dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo 'Could not establish the SSH tunnel to cPanel MariaDB.' >&2
+              exit 1
+            fi
+            sleep 1
+          done
+
+          TUNNEL_DATABASE_URL=$(node - <<'NODE'
+          const url = new URL(process.env.PRODUCTION_DATABASE_URL);
+          url.hostname = '127.0.0.1';
+          url.port = '13306';
+          process.stdout.write(url.toString());
+          NODE
+          )
+
+          DATABASE_URL="$TUNNEL_DATABASE_URL" npx prisma migrate deploy
 
       - name: Package backend release
         run: |
