@@ -77,11 +77,15 @@ jobs:
         run: |
           sshpass -e ssh -p 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
             sagaramo@sg4.hglk.link \
-            "sh -s -- '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT' '${{ vars.BACKEND_APP_ROOT || '/home/sagaramo/pos-backend-build' }}'" <<'REMOTE'
+            "sh -s -- '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT' '${{ vars.BACKEND_APP_ROOT || '/home/sagaramo/pos-backend-build' }}' '${{ vars.NODE_BIN_DIR || '' }}'" <<'REMOTE'
           set -eu
 
           archive="$HOME/.pos-backend-upload-$1-$2.tar.gz"
           app_root="$3"
+          node_bin_dir="$4"
+          if [ -n "$node_bin_dir" ]; then
+            export NODE_BIN_DIR="$node_bin_dir"
+          fi
           release="$HOME/pos-backend-runtime"
           current="$HOME/pos-backend-current"
 
@@ -101,31 +105,24 @@ jobs:
           cd "$staging/build"
 
           # cPanel SSH sessions do not inherit the Node.js virtualenv activated by the app.
-          # Load the app virtualenv when available, then fall back to cPanel system Node bins.
           node_loaded=false
-          for activate in \
-            "$HOME"/nodevenv/pos-backend-build/22/bin/activate \
-            "$HOME"/nodevenv/pos-backend-build/24/bin/activate \
-            "$HOME"/nodevenv/pos-backend-build/26/bin/activate \
-            "$HOME"/nodevenv/*-backend*/22/bin/activate \
-            "$HOME"/nodevenv/*-backend*/24/bin/activate \
-            "$HOME"/nodevenv/*-backend*/26/bin/activate
-          do
-            if [ -f "$activate" ]; then
-              activate_bin=$(dirname "$activate")
-              export PATH="$activate_bin:$PATH"
-              node_loaded=true
-              break
-            fi
-          done
 
+          # Prefer an explicitly configured Node bin directory.
+          node_bin_dir="${NODE_BIN_DIR:-}"
+          if [ -n "$node_bin_dir" ] && [ -x "$node_bin_dir/node" ]; then
+            export PATH="$node_bin_dir:$PATH"
+            node_loaded=true
+          fi
+
+          # Discover Node 22+ in cPanel virtualenvs, nvm, local bin, and cPanel system bins.
           if [ "$node_loaded" != true ] && ! command -v node >/dev/null 2>&1; then
-            for node_bin in /opt/cpanel/ea-nodejs*/bin/node; do
-              if [ -x "$node_bin" ]; then
-                candidate_major=$($node_bin -p "parseInt(process.versions.node.split('.')[0], 10)")
+            node_candidates=$(find "$HOME/nodevenv" "$HOME/.nvm/versions/node" /opt/cpanel /usr/local /opt 2>/dev/null -type f -name node -perm -111 | sort -u)
+            for node_bin in $node_candidates /usr/bin/node /usr/local/bin/node; do
+              if [ -n "$node_bin" ] && [ -x "$node_bin" ]; then
+                candidate_major=$($node_bin -p "parseInt(process.versions.node.split('.')[0], 10)" 2>/dev/null || echo 0)
                 if [ "$candidate_major" -ge 22 ]; then
-                  node_dir=$(dirname "$node_bin")
-                  export PATH="$node_dir:$PATH"
+                  export PATH="$(dirname "$node_bin"):$PATH"
+                  node_loaded=true
                   break
                 fi
               fi
@@ -134,7 +131,10 @@ jobs:
 
           if ! command -v node >/dev/null 2>&1; then
             echo 'Node.js was not found in the cPanel SSH environment.' >&2
-            echo 'Configure the cPanel Node.js app to use Node 22+ and activate it, or install Node 22+ for SSH.' >&2
+            echo 'Candidates found:' >&2
+            find "$HOME/nodevenv" "$HOME/.nvm" /opt/cpanel /usr/local /opt 2>/dev/null -type f -name node -perm -111 | sort -u >&2 || true
+            echo 'Set repository variable NODE_BIN_DIR to the directory containing Node 22+.' >&2
+            echo 'Example: /home/sagaramo/nodevenv/pos-backend-build/22/bin' >&2
             exit 127
           fi
 
