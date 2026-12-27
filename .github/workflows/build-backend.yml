@@ -103,9 +103,17 @@ jobs:
           # cPanel SSH sessions do not inherit the Node.js virtualenv activated by the app.
           # Load the app virtualenv when available, then fall back to cPanel system Node bins.
           node_loaded=false
-          for activate in "$HOME"/nodevenv/*/22/bin/activate "$HOME"/nodevenv/*/24/bin/activate "$HOME"/nodevenv/*/26/bin/activate; do
+          for activate in \
+            "$HOME"/nodevenv/pos-backend-build/22/bin/activate \
+            "$HOME"/nodevenv/pos-backend-build/24/bin/activate \
+            "$HOME"/nodevenv/pos-backend-build/26/bin/activate \
+            "$HOME"/nodevenv/*-backend*/22/bin/activate \
+            "$HOME"/nodevenv/*-backend*/24/bin/activate \
+            "$HOME"/nodevenv/*-backend*/26/bin/activate
+          do
             if [ -f "$activate" ]; then
-              . "$activate"
+              activate_bin=$(dirname "$activate")
+              export PATH="$activate_bin:$PATH"
               node_loaded=true
               break
             fi
