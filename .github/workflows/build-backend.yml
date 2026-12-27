@@ -1,0 +1,141 @@
+name: Build and deploy backend
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: backend-shared-hosting
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Generate Prisma client and build
+        working-directory: backend
+        run: |
+          npx prisma generate
+          npm run build
+
+      - name: Package backend release
+        run: |
+          mkdir -p $RUNNER_TEMP/backend-release
+          cp -R backend/dist $RUNNER_TEMP/backend-release/
+          cp -R backend/prisma $RUNNER_TEMP/backend-release/
+          cp backend/package.json backend/package-lock.json backend/prisma.config.ts $RUNNER_TEMP/backend-release/
+          cp .github/deploy/pos-backend-hosting.cjs $RUNNER_TEMP/backend-release/
+          tar -czf $RUNNER_TEMP/backend-release.tar.gz -C $RUNNER_TEMP/backend-release .
+
+      - name: Install SSH password support
+        run: sudo apt-get update && sudo apt-get install -y sshpass
+
+      - name: Configure SSH host verification
+        env:
+          DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          test -n "$SSHPASS" || { echo 'DEPLOY_SSH_PASSWORD is missing.' >&2; exit 1; }
+          test -n "$DEPLOY_SSH_KNOWN_HOSTS" || { echo 'DEPLOY_SSH_KNOWN_HOSTS is missing.' >&2; exit 1; }
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$DEPLOY_SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Upload backend release
+        env:
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          sshpass -e scp -P 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
+            "$RUNNER_TEMP/backend-release.tar.gz" \
+            "sagaramo@sg4.hglk.link:.pos-backend-upload-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
+
+      - name: Migrate, activate release, and restart cPanel app
+        env:
+          SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
+        run: |
+          sshpass -e ssh -p 26742 -o PubkeyAuthentication=no -o StrictHostKeyChecking=yes \
+            sagaramo@sg4.hglk.link \
+            "sh -s -- '$GITHUB_RUN_ID' '$GITHUB_RUN_ATTEMPT' '${{ vars.BACKEND_APP_ROOT || '/home/sagaramo/pos-backend-build' }}'" <<'REMOTE'
+          set -eu
+
+          archive="$HOME/.pos-backend-upload-$1-$2.tar.gz"
+          app_root="$3"
+          release="$HOME/pos-backend-runtime"
+          current="$HOME/pos-backend-current"
+
+          test -d "$app_root" || { echo 'cPanel backend app root pos-backend-build was not found.' >&2; exit 1; }
+          test -f "$app_root/.env" || { echo 'Preserve DATABASE_URL and backend secrets in pos-backend-build/.env before deployment.' >&2; exit 1; }
+
+          staging=$(mktemp -d "$HOME/.pos-backend-stage.XXXXXXXX")
+          mkdir "$staging/build"
+          tar -xzf "$archive" -C "$staging/build"
+          test -f "$staging/build/dist/server.js"
+          test -f "$staging/build/prisma.config.ts"
+          test -d "$staging/build/prisma/migrations"
+
+          cp "$app_root/.env" "$staging/build/.env"
+          cp "$app_root/package-host.json" "$staging/build/package-host.json" 2>/dev/null || true
+
+          cd "$staging/build"
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+
+          cd "$HOME"
+          touch "$staging/build/.pos-backend-managed"
+
+          previous=""
+          if [ -L "$current" ]; then
+            previous=$(readlink "$current")
+          fi
+
+          if [ -e "$release" ] && [ -d "$release" ]; then
+            mv "$release" "$staging/previous"
+          fi
+
+          if ! mv "$staging/build" "$release"; then
+            if [ -d "$staging/previous" ]; then mv "$staging/previous" "$release"; fi
+            exit 1
+          fi
+
+          rm -f "$current"
+          ln -s "$release" "$current"
+
+          bootstrap="$app_root/app.js"
+          staged_bootstrap="$staging/pos-backend-hosting.cjs"
+          cp "$release/pos-backend-hosting.cjs" "$staged_bootstrap"
+          if [ -e "$bootstrap" ] || [ -L "$bootstrap" ]; then
+            if ! cmp -s "$staged_bootstrap" "$bootstrap"; then
+              echo 'The cPanel startup app.js already exists with different content; refusing to overwrite it.' >&2
+              exit 1
+            fi
+          else
+            cp "$staged_bootstrap" "$bootstrap"
+          fi
+          mkdir -p "$app_root/tmp"
+          touch "$app_root/tmp/restart.txt"
+          touch "$current/tmp/restart.txt" 2>/dev/null || mkdir -p "$current/tmp" && touch "$current/tmp/restart.txt"
+
+          rm -f "$archive"
+          rm -rf "$staging"
+
+          echo 'Backend migration completed and release activated.'
+          REMOTE
