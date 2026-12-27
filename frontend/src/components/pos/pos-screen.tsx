@@ -77,6 +77,14 @@ export function PosScreen() {
   const [barcodeUpdateValue, setBarcodeUpdateValue] = useState("");
   const [barcodeUpdateError, setBarcodeUpdateError] = useState<string | null>(null);
   const [barcodeUpdateSaving, setBarcodeUpdateSaving] = useState(false);
+  const [exchangeSession, setExchangeSession] = useState<{
+    saleId: string;
+    receiptNo: string;
+    outletId: string;
+    reason: string;
+    note?: string;
+    returnedItems: Array<{ saleItemId: string; itemId: string; name: string; sku: string; quantity: number; unitPrice: number; discount: number }>;
+  } | null>(null);
   const [barcodeUpdateCameraOpen, setBarcodeUpdateCameraOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -89,6 +97,22 @@ export function PosScreen() {
     targetRef: searchInputRef,
     onScan: handleBarcodeScan,
   });
+
+  useEffect(() => {
+    const stored = sessionStorage.getItem("pos-exchange-session");
+    if (!stored) return;
+    try {
+      const parsed = JSON.parse(stored);
+      setExchangeSession(parsed);
+      setSelectedOutletId(parsed.outletId);
+      setCustomerName("");
+      setCustomerPhone("");
+      setNote(parsed.note ? `Exchange for ${parsed.receiptNo}: ${parsed.note}` : `Exchange for ${parsed.receiptNo}`);
+      setCartOpen(true);
+    } catch {
+      sessionStorage.removeItem("pos-exchange-session");
+    }
+  }, []);
 
   useEffect(() => {
     const loadOutlets = async () => {
@@ -251,6 +275,16 @@ export function PosScreen() {
     setCart((current) => current.filter((line) => line.id !== productId));
   };
 
+  const returnedValue = useMemo(
+    () => exchangeSession?.returnedItems.reduce((sum, item) => {
+      const netUnitPrice = Math.max(0, item.unitPrice - item.discount);
+      return sum + netUnitPrice * item.quantity;
+    }, 0) ?? 0,
+    [exchangeSession],
+  );
+
+  const exchangeAdjustment = total - returnedValue;
+
   const clearCart = () => {
     setCart([]);
     setPaymentValues({ cash: "", card: "", mobile: "" });
@@ -263,10 +297,18 @@ export function PosScreen() {
     setPaymentOpen(false);
     setCartOpen(false);
     setDiscountApprovalToken("");
+    if (exchangeSession) {
+      sessionStorage.removeItem("pos-exchange-session");
+      setExchangeSession(null);
+    }
   };
 
   const openPayment = () => {
     if (cart.length === 0 || hasStockError) return;
+    if (exchangeSession && cart.length === 0) {
+      setCheckoutError("Select at least one replacement item.");
+      return;
+    }
     setPaymentOpen(true);
   };
 
@@ -312,6 +354,10 @@ export function PosScreen() {
 
   const confirmPayment = async () => {
     if (!selectedOutletId) return;
+    if (exchangeSession && credit) {
+      setCheckoutError("Credit payment is not available for exchanges.");
+      return;
+    }
     if (credit && (!customerName.trim() || !customerPhone.trim() || !creditDueDate)) {
       setCheckoutError("Customer name, phone, and settlement date are required for credit sales.");
       return;
@@ -327,6 +373,8 @@ export function PosScreen() {
 
     try {
       const customerId = await resolveCustomerId();
+      const exchangeCharge = exchangeSession ? Math.max(0, exchangeAdjustment) : 0;
+      const exchangeRefund = exchangeSession ? Math.max(0, -exchangeAdjustment) : 0;
       const payments = [
         Number(paymentValues.cash) > 0
           ? { method: "CASH" as const, amount: Number(paymentValues.cash) }
@@ -339,6 +387,12 @@ export function PosScreen() {
           : null,
       ].filter((payment) => payment !== null);
 
+      const finalPayments = exchangeSession
+        ? exchangeCharge > 0.005
+          ? payments
+          : []
+        : payments;
+
       const sale = await api.checkoutSale({
         outletId: selectedOutletId,
         customerId,
@@ -346,6 +400,11 @@ export function PosScreen() {
         discountAmt: 0,
         ...(credit ? { creditDueDate } : {}),
         ...(discountApprovalToken ? { discountApprovalToken } : {}),
+        exchangeSession: exchangeSession ? {
+          originalSaleId: exchangeSession.saleId,
+          returnedItems: exchangeSession.returnedItems,
+          refundAmount: returnedValue,
+        } : undefined,
         items: cart.map((line) => ({
           itemId: line.itemId,
           quantity: line.quantity,
@@ -353,11 +412,17 @@ export function PosScreen() {
           discount: line.discount > 0 ? line.discount : undefined,
           tierId: line.tierId,
         })),
-        payments,
+        payments: finalPayments,
       });
 
       setReceipt(sale);
-      setSuccessMessage("Sale completed successfully.");
+      setSuccessMessage(exchangeSession
+        ? exchangeRefund > 0.005
+          ? `Exchange completed. Refund ${asMoney(exchangeRefund)}.`
+          : exchangeCharge > 0.005
+            ? `Exchange completed. Customer paid ${asMoney(exchangeCharge)}.`
+            : "Exchange completed with no price difference."
+        : "Sale completed successfully.");
       // Open cash drawer (fire-and-forget; failure is non-blocking)
       if (!credit || Number(paymentValues.cash) > 0) void api.openCashDrawer().catch(() => {/* drawer not configured or unavailable */});
       clearCart();
@@ -503,6 +568,30 @@ export function PosScreen() {
           </div>
 
           <div className="mt-5 space-y-3 xl:flex-1 xl:overflow-y-auto xl:pr-1">
+            {exchangeSession && (
+              <div className="rounded-2xl border border-brand/30 bg-brand/5 p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.12em] text-brand">Exchange session</p>
+                    <p className="mt-1 font-mono text-xs text-muted">Original receipt: {exchangeSession.receiptNo}</p>
+                  </div>
+                  <button type="button" onClick={() => { sessionStorage.removeItem("pos-exchange-session"); setExchangeSession(null); setNote(""); }} className="text-xs font-semibold text-muted hover:text-ink">Cancel exchange</button>
+                </div>
+                <div className="mt-3 space-y-2">
+                  {exchangeSession.returnedItems.map((item) => (
+                    <div key={item.saleItemId} className="flex items-start justify-between rounded-xl border border-brand/20 bg-white px-3 py-2">
+                      <div><p className="text-sm font-semibold">{item.name}</p><p className="mt-0.5 text-xs text-muted">{item.sku} · Returned qty {item.quantity}</p></div>
+                      <p className="text-sm font-semibold text-brand">{asMoney(Math.max(0, item.unitPrice - item.discount) * item.quantity)}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex items-center justify-between border-t border-brand/20 pt-3 text-sm">
+                  <span className="font-medium text-muted">Returned item value</span>
+                  <span className="font-bold text-ink">{asMoney(returnedValue)}</span>
+                </div>
+              </div>
+            )}
+
             <div className="rounded-2xl border border-line bg-surface p-4">
               <div className="grid gap-3">
                 <input
@@ -629,10 +718,27 @@ export function PosScreen() {
                 <span>− {asMoney(totalDiscount)}</span>
               </div>
             )}
-            <div className="mt-4 flex items-center justify-between text-xl font-bold">
-              <span>Total</span>
-              <span>{asMoney(total)}</span>
-            </div>
+            {exchangeSession ? (
+              <>
+                <div className="mt-2 flex items-center justify-between text-sm text-white/70">
+                  <span>Replacement total</span>
+                  <span>{asMoney(total)}</span>
+                </div>
+                <div className="mt-2 flex items-center justify-between text-sm text-white/70">
+                  <span>Returned value</span>
+                  <span>− {asMoney(returnedValue)}</span>
+                </div>
+                <div className="mt-4 flex items-center justify-between text-xl font-bold">
+                  <span>{exchangeAdjustment > 0.005 ? "Customer pays" : exchangeAdjustment < -0.005 ? "Customer refund" : "Exchange difference"}</span>
+                  <span>{asMoney(Math.abs(exchangeAdjustment))}</span>
+                </div>
+              </>
+            ) : (
+              <div className="mt-4 flex items-center justify-between text-xl font-bold">
+                <span>Total</span>
+                <span>{asMoney(total)}</span>
+              </div>
+            )}
             <button
               type="button"
               onClick={openPayment}
@@ -667,7 +773,7 @@ export function PosScreen() {
 
       <PaymentModal
         open={paymentOpen}
-        total={total}
+        total={exchangeSession ? Math.max(0, exchangeAdjustment) : total}
         values={paymentValues}
         credit={credit}
         dueDate={creditDueDate}

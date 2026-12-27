@@ -49,6 +49,19 @@ export const checkoutSchema = z
     // Sale-level discount applied after line subtotals are summed
     discountAmt: z.number().nonnegative().default(0),
     discountApprovalToken: z.string().min(1).optional(),
+    exchangeSession: z.object({
+      originalSaleId: z.string().uuid(),
+      refundAmount: z.number().nonnegative(),
+      returnedItems: z.array(z.object({
+        saleItemId: z.string().uuid(),
+        itemId: z.string().uuid(),
+        name: z.string().min(1),
+        sku: z.string().min(1),
+        quantity: z.number().int().positive(),
+        unitPrice: z.number().nonnegative(),
+        discount: z.number().nonnegative().default(0),
+      })).min(1),
+    }).optional(),
     items: z.array(lineItemSchema).min(1, 'Cart must have at least one item'),
     payments: z.array(paymentInputSchema),
     creditDueDate: z.iso.date().optional(),

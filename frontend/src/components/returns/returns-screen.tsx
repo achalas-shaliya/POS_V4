@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   api,
   type OutletRecord,
@@ -44,6 +45,7 @@ const DATE_FMT = (iso: string) =>
 // Component
 // ---------------------------------------------------------------------------
 export function ReturnsScreen() {
+  const router = useRouter();
   const session = api.getSession();
 
   // list
@@ -71,6 +73,7 @@ export function ReturnsScreen() {
   const [reason, setReason] = useState<ReturnReason>("DEFECTIVE");
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [flowMode, setFlowMode] = useState<"RETURN" | "EXCHANGE">("RETURN");
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // approve / reject note
@@ -207,12 +210,40 @@ export function ReturnsScreen() {
     }
   };
 
+  const continueExchangeInPos = () => {
+    if (!sale || Object.keys(selectedLines).length === 0) return;
+
+    const returnedItems = sale.items
+      .filter((line) => selectedLines[line.id] !== undefined)
+      .map((line) => ({
+        saleItemId: line.id,
+        itemId: line.item.id,
+        name: line.item.name,
+        sku: line.item.sku,
+        quantity: selectedLines[line.id],
+        unitPrice: Number(line.unitPrice),
+        discount: Number(line.discount ?? 0),
+      }));
+
+    sessionStorage.setItem("pos-exchange-session", JSON.stringify({
+      saleId: sale.id,
+      receiptNo: sale.receiptNo,
+      outletId: sale.outlet.id,
+      reason,
+      note: note.trim() || undefined,
+      returnedItems,
+    }));
+
+    router.push("/dashboard/sales");
+  };
+
   const closePanelAndReset = () => {
     setPanelOpen(false);
     setReceiptQuery("");
     setSale(null);
     setSelectedLines({});
     setReason("DEFECTIVE");
+    setFlowMode("RETURN");
     setNote("");
     setReceiptError(null);
     setSubmitError(null);
@@ -378,8 +409,13 @@ export function ReturnsScreen() {
         {panelOpen && (
           <div className="rounded-[28px] border border-line bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-bold">New Return / Warranty Claim</h3>
+              <h3 className="font-bold">{flowMode === "EXCHANGE" ? "Exchange Items" : "New Return / Warranty Claim"}</h3>
               <button type="button" onClick={closePanelAndReset} className="text-sm text-muted hover:text-ink">✕</button>
+            </div>
+
+            <div className="flex rounded-xl border border-line bg-surface p-0.5">
+              <button type="button" onClick={() => setFlowMode("RETURN")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${flowMode === "RETURN" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Return / Refund</button>
+              <button type="button" onClick={() => setFlowMode("EXCHANGE")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${flowMode === "EXCHANGE" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Exchange</button>
             </div>
 
             {/* Receipt lookup */}
@@ -493,14 +529,25 @@ export function ReturnsScreen() {
 
                 {submitError && <p className="text-xs text-rose-600">{submitError}</p>}
 
-                <button
-                  type="button"
-                  onClick={submitReturn}
-                  disabled={submitting || Object.keys(selectedLines).length === 0}
-                  className="btn-primary w-full disabled:opacity-50"
-                >
-                  {submitting ? "Submitting…" : "Submit Return Request"}
-                </button>
+                {flowMode === "EXCHANGE" ? (
+                  <button
+                    type="button"
+                    onClick={continueExchangeInPos}
+                    disabled={Object.keys(selectedLines).length === 0}
+                    className="btn-primary w-full disabled:opacity-50"
+                  >
+                    Continue to POS - Select replacement items
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={submitReturn}
+                    disabled={submitting || Object.keys(selectedLines).length === 0}
+                    className="btn-primary w-full disabled:opacity-50"
+                  >
+                    {submitting ? "Submitting…" : "Submit Return Request"}
+                  </button>
+                )}
               </>
             )}
           </div>

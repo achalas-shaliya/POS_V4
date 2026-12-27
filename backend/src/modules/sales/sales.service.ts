@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError, notFound, conflict } from '../../shared/middleware/errorHandler';
-import { MovementType, LocationType, SaleStatus, CashMovementType } from '../../generated/prisma/enums';
+import { MovementType, LocationType, SaleStatus, CashMovementType, ReturnStatus, ReturnReason } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './sales.repository';
 import * as invRepo from '../inventory/inventory.repository';
@@ -30,6 +30,12 @@ const generateReceiptNo = (): string => {
 };
 
 // Payment transaction number — e.g. PAY-20260329-1K7P3Q
+const generateExchangeNo = (): string => {
+  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const suffix = Date.now().toString(36).toUpperCase().slice(-6);
+  return `EXC-${date}-${suffix}`;
+};
+
 const generatePaymentTxNo = (): string => {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const suffix = (Date.now() + 1).toString(36).toUpperCase().slice(-6); // +1 avoids collision with receiptNo
@@ -221,7 +227,89 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
       `;
       if (!registers.length) throw new AppError('The cash register is no longer open', 400);
     }
-    // Check & decrement stock for every line inside the transaction
+    if (data.exchangeSession) {
+      const originalSale = await tx.sale.findUnique({
+        where: { id: data.exchangeSession.originalSaleId },
+        include: { items: true },
+      });
+      if (!originalSale) throw new AppError('Original sale for exchange was not found', 400);
+      if (originalSale.status !== SaleStatus.COMPLETED) throw new AppError('Only completed sales can be exchanged', 400);
+      if (originalSale.outletId !== data.outletId) throw new AppError('The exchange must be completed at the original outlet', 400);
+
+      const originalItems = new Map(originalSale.items.map((item) => [item.id, item]));
+      const exchangeReturnLines: Array<{ saleItemId: string; itemId: string; quantity: number; unitPrice: number; subtotal: number }> = [];
+
+      for (const returned of data.exchangeSession.returnedItems) {
+        const originalItem = originalItems.get(returned.saleItemId);
+        if (!originalItem) throw new AppError(`Returned sale item ${returned.saleItemId} does not belong to the original sale`, 400);
+        if (returned.quantity > originalItem.quantity) throw new AppError(`Exchange quantity exceeds sold quantity for ${originalItem.itemId}`, 400);
+
+        const unitPrice = Number(originalItem.unitPrice) - Number(originalItem.discount ?? 0);
+        exchangeReturnLines.push({
+          saleItemId: returned.saleItemId,
+          itemId: originalItem.itemId,
+          quantity: returned.quantity,
+          unitPrice,
+          subtotal: parseFloat((unitPrice * returned.quantity).toFixed(2)),
+        });
+
+        await invRepo.upsertOutletStock(tx, data.outletId, originalItem.itemId, returned.quantity);
+        await invRepo.createMovement(tx, {
+          movementType: MovementType.RETURN,
+          quantity: returned.quantity,
+          referenceId: originalSale.id,
+          itemId: originalItem.itemId,
+          toType: LocationType.OUTLET,
+          toId: data.outletId,
+          note: `Exchange return for sale ${originalSale.receiptNo}`,
+          createdBy: userId,
+        });
+      }
+
+      const replacementValue = lineItems.reduce((sum, line) => sum + line.subtotal, 0);
+      const returnedValue = exchangeReturnLines.reduce((sum, line) => sum + line.subtotal, 0);
+      const adjustmentAmount = parseFloat(Math.abs(replacementValue - returnedValue).toFixed(2));
+
+      const replacementSummary = lineItems.map((line) => {
+        const item = itemMap.get(line.itemId);
+        return `${item?.name ?? line.itemId} x${line.quantity} @ Rs. ${line.unitPrice.toFixed(2)} = Rs. ${line.subtotal.toFixed(2)}`;
+      }).join('; ');
+      const adjustmentType = replacementValue > returnedValue
+        ? 'CHARGE_CUSTOMER'
+        : replacementValue < returnedValue
+          ? 'REFUND_CUSTOMER'
+          : 'NONE';
+
+      await tx.saleReturn.create({
+        data: {
+          returnNo: generateExchangeNo(),
+          status: ReturnStatus.APPROVED,
+          reason: ReturnReason.OTHER,
+          note: [
+            'POS exchange transaction',
+            `Replacement items: ${replacementSummary}`,
+            `Returned value: Rs. ${returnedValue.toFixed(2)}; replacement value: Rs. ${replacementValue.toFixed(2)}`,
+            `Adjustment: ${adjustmentType} Rs. ${adjustmentAmount.toFixed(2)}`,
+            data.note?.trim(),
+          ].filter(Boolean).join(' | '),
+          saleId: originalSale.id,
+          outletId: data.outletId,
+          createdById: userId,
+          processedById: userId,
+          processedAt: new Date(),
+          refundAmount: returnedValue,
+          items: { create: exchangeReturnLines.map((line) => ({
+            saleItemId: line.saleItemId,
+            itemId: line.itemId,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            subtotal: line.subtotal,
+          })) },
+        },
+      });
+    }
+
+    // Check & decrement stock for every replacement line inside the transaction
     for (const line of lineItems) {
       const stock = await invRepo.getOutletStockInTx(tx, data.outletId, line.itemId);
       if (!stock || stock.quantity < line.quantity) {

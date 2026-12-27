@@ -949,6 +949,11 @@ export const api = {
     discountAmt?: number;
     discountApprovalToken?: string;
     creditDueDate?: string;
+    exchangeSession?: {
+      originalSaleId: string;
+      refundAmount: number;
+      returnedItems: Array<{ saleItemId: string; itemId: string; name: string; sku: string; quantity: number; unitPrice: number; discount: number }>;
+    };
     items: { itemId: string; quantity: number; unitPrice?: number; discount?: number; tierId?: string }[];
     payments: { method: "CASH" | "CARD"; amount: number; reference?: string }[];
   }) => request<SaleReceipt>("/sales/checkout", { method: "POST", body: JSON.stringify(payload) }),
