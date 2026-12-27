@@ -89,6 +89,8 @@ export const addAdvanceSchema = z.object({
 // ---------------------------------------------------------------------------
 export const listRepairJobsSchema = paginationSchema.extend({
   outletId:     z.string().uuid().optional(),
+  search:       z.string().trim().max(100).optional(),
+  paidOnly:     z.enum(['true']).optional(),
   customerId:   z.string().uuid().optional(),
   technicianId: z.string().uuid().optional(),
   status:       z

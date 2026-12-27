@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { api, type OutletRecord, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt, type ThirdPartyBillRecord } from "@/lib/api";
+import { api, type OutletRecord, type RepairJobDetail, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt, type ThirdPartyBillRecord } from "@/lib/api";
 import { getCreditStatus } from "@/lib/credit";
 import { ReceiptModal } from "./receipt-modal";
+import { RepairReceiptModal } from "@/components/repair/repair-receipt-modal";
+import { ThirdPartyBillReceiptModal } from "@/components/payments/third-party-bill-receipt-modal";
 import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
@@ -38,6 +40,7 @@ export function SalesHistoryScreen() {
   const [billType, setBillType] = useState<"POS" | "REPAIR" | "THIRD_PARTY">("POS");
   const [repairJobs, setRepairJobs] = useState<RepairJobSummary[]>([]);
   const [selectedRepairId, setSelectedRepairId] = useState<string | null>(null);
+  const [repairDetail, setRepairDetail] = useState<RepairJobDetail | null>(null);
   const [repairSummary, setRepairSummary] = useState<RepairPaymentSummary | null>(null);
   const [repairDetailLoading, setRepairDetailLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -54,8 +57,10 @@ export function SalesHistoryScreen() {
   const [detail, setDetail] = useState<SaleReceipt | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [reprintReceipt, setReprintReceipt] = useState<SaleReceipt | null>(null);
+  const [reprintRepairJob, setReprintRepairJob] = useState<RepairJobDetail | null>(null);
   const [thirdPartyBills, setThirdPartyBills] = useState<ThirdPartyBillRecord[]>([]);
   const [selectedThirdPartyId, setSelectedThirdPartyId] = useState<string | null>(null);
+  const [reprintThirdPartyBill, setReprintThirdPartyBill] = useState<ThirdPartyBillRecord | null>(null);
 
   // void
   const [voidReason, setVoidReason] = useState("");
@@ -78,15 +83,7 @@ export function SalesHistoryScreen() {
   // ---------------------------------------------------------------------------
   useEffect(() => {
     void api.listOutlets().then((data) => setOutlets(data));
-    void api.listRepairJobs({ page: 1, limit: 100 }).then((result) => setRepairJobs(result.data));
   }, []);
-
-  useEffect(() => {
-    if (billType !== "THIRD_PARTY") return;
-    void api.listThirdPartyBills({ page: 1, limit: 100, ...(outletId ? { outletId } : {}), ...(search.trim() ? { search: search.trim() } : {}) })
-      .then((result) => setThirdPartyBills(result.data))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load third-party bills"));
-  }, [billType, outletId, search]);
 
   const loadSales = useCallback(async () => {
     setLoading(true);
@@ -110,7 +107,54 @@ export function SalesHistoryScreen() {
     }
   }, [outletId, fromDate, toDate, search, page]);
 
-  useEffect(() => { void loadSales(); }, [loadSales]);
+  const loadRepairHistory = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api.listRepairJobs({
+        page,
+        limit: LIMIT,
+        paidOnly: "true",
+        ...(outletId && { outletId }),
+        ...(search.trim() && { search: search.trim() }),
+        ...(fromDate && { fromDate: new Date(fromDate).toISOString() }),
+        ...(toDate && { toDate: new Date(`${toDate}T23:59:59`).toISOString() }),
+      });
+      setRepairJobs(result.data);
+      setTotal(result.meta?.total ?? result.data.length);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load repair history");
+    } finally {
+      setLoading(false);
+    }
+  }, [outletId, search, fromDate, toDate, page]);
+
+  const loadThirdPartyHistory = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api.listThirdPartyBills({
+        page,
+        limit: LIMIT,
+        ...(outletId && { outletId }),
+        ...(search.trim() && { search: search.trim() }),
+        ...(fromDate && { fromDate: new Date(fromDate).toISOString() }),
+        ...(toDate && { toDate: new Date(`${toDate}T23:59:59`).toISOString() }),
+      });
+      setThirdPartyBills(result.data);
+      setTotal(result.meta?.total ?? result.data.length);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load third-party bills");
+    } finally {
+      setLoading(false);
+    }
+  }, [outletId, search, fromDate, toDate, page]);
+
+  useEffect(() => {
+    if (billType === "POS") void loadSales();
+    if (billType === "REPAIR") void loadRepairHistory();
+    if (billType === "THIRD_PARTY") void loadThirdPartyHistory();
+  }, [billType, loadSales, loadRepairHistory, loadThirdPartyHistory]);
 
   // Filter the returned page defensively; the API also performs server-side partial matching.
   const filteredSales = sales.filter((sale) => {
@@ -142,12 +186,16 @@ export function SalesHistoryScreen() {
   const openRepairDetail = async (id: string) => {
     setSelectedRepairId(id);
     setSelectedId(null);
+    setSelectedThirdPartyId(null);
+    setRepairDetail(null);
     setRepairSummary(null);
     setVoidReason("");
     setVoidError(null);
     setRepairDetailLoading(true);
     try {
-      setRepairSummary(await api.getRepairPaymentSummary(id));
+      const [job, summary] = await Promise.all([api.getRepairJob(id), api.getRepairPaymentSummary(id)]);
+      setRepairDetail(job);
+      setRepairSummary(summary);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load repair payments");
     } finally {
@@ -161,9 +209,10 @@ export function SalesHistoryScreen() {
     setVoidError(null);
     try {
       await api.voidRepairPayment(paymentId, { reason: voidReason.trim() });
-      setRepairSummary(await api.getRepairPaymentSummary(selectedRepairId));
-      const result = await api.listRepairJobs({ page: 1, limit: 100 });
-      setRepairJobs(result.data);
+      const [job, summary] = await Promise.all([api.getRepairJob(selectedRepairId), api.getRepairPaymentSummary(selectedRepairId)]);
+      setRepairDetail(job);
+      setRepairSummary(summary);
+      await loadRepairHistory();
       setVoidReason("");
     } catch (err) {
       setVoidError(err instanceof Error ? err.message : "Failed to void repair payment");
@@ -179,8 +228,7 @@ export function SalesHistoryScreen() {
     try {
       await api.voidThirdPartyBill(id, { reason: voidReason.trim() });
       setVoidReason("");
-      const result = await api.listThirdPartyBills({ page: 1, limit: 100, ...(outletId ? { outletId } : {}), ...(search.trim() ? { search: search.trim() } : {}) });
-      setThirdPartyBills(result.data);
+      await loadThirdPartyHistory();
     } catch (err) {
       setVoidError(err instanceof Error ? err.message : "Failed to void third-party bill");
     } finally {
@@ -205,6 +253,15 @@ export function SalesHistoryScreen() {
 
   const totalPages = Math.ceil(total / LIMIT);
   const displaySales = filteredSales;
+  const displayRepairJobs = repairJobs;
+  const visibleCount = billType === "POS" ? displaySales.length : billType === "REPAIR" ? displayRepairJobs.length : thirdPartyBills.length;
+  const selectBillType = (type: "POS" | "REPAIR" | "THIRD_PARTY") => {
+    setBillType(type);
+    setPage(1);
+    setSelectedId(null);
+    setSelectedRepairId(null);
+    setSelectedThirdPartyId(null);
+  };
   const canManage = session?.user?.permissions?.includes("sales:manage") ?? false;
 
   // ---------------------------------------------------------------------------
@@ -221,9 +278,9 @@ export function SalesHistoryScreen() {
             <h2 className="mt-0.5 text-lg font-bold">Sales History</h2>
           </div>
           <div className="flex rounded-xl border border-line bg-surface p-0.5">
-            <button type="button" onClick={() => setBillType("POS")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "POS" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>POS bills</button>
-            <button type="button" onClick={() => setBillType("REPAIR")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "REPAIR" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Repair bills</button>
-            <button type="button" onClick={() => setBillType("THIRD_PARTY")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "THIRD_PARTY" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Third-party bills</button>
+            <button type="button" onClick={() => selectBillType("POS")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "POS" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>POS bills</button>
+            <button type="button" onClick={() => selectBillType("REPAIR")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "REPAIR" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Repair bills</button>
+            <button type="button" onClick={() => selectBillType("THIRD_PARTY")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "THIRD_PARTY" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Third-party bills</button>
           </div>
           <div className="relative">
             <input
@@ -231,11 +288,11 @@ export function SalesHistoryScreen() {
               type="text"
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search by receipt #, customer name/phone, cashier, or scan bill barcode…"
+              placeholder="Search by bill or job number, customer, staff, device, or scan barcode…"
               className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
             />
             <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
-              <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan POS or repair bill" />
+              <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan bill barcode" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -272,110 +329,57 @@ export function SalesHistoryScreen() {
 
         {/* Table */}
         <div className="card flex min-h-0 flex-1 flex-col overflow-hidden p-0">
-          {billType === "THIRD_PARTY" ? (
-            <div className="flex-1 overflow-x-auto overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b border-line bg-surface text-left text-xs uppercase tracking-[0.12em] text-muted">
-                    <th className="px-4 py-3">Bill #</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Provider</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3 text-right">Total</th>
-                    <th className="px-4 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {thirdPartyBills.map((bill) => (
-                    <tr key={bill.id} onClick={() => { setSelectedThirdPartyId(bill.id); setSelectedId(null); setSelectedRepairId(null); }} className={`cursor-pointer transition hover:bg-surface ${selectedThirdPartyId === bill.id ? "bg-brand/5" : ""}`}>
-                      <td className="px-4 py-3 font-mono text-xs">{bill.billNo}</td>
-                      <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(bill.createdAt)}</td>
-                      <td className="px-4 py-3">{bill.provider}</td>
-                      <td className="px-4 py-3 text-muted">{bill.customerName ?? bill.accountName ?? "—"}</td>
-                      <td className="px-4 py-3 text-right font-semibold">{money(bill.totalAmount)}</td>
-                      <td className="px-4 py-3"><span className={`rounded-full px-2 py-1 text-xs font-semibold ${bill.status === "VOIDED" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>{bill.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {thirdPartyBills.length === 0 && <p className="p-6 text-sm text-muted">No third-party bill payments found.</p>}
-            </div>
-          ) : billType === "REPAIR" ? (
-            <div className="flex-1 overflow-x-auto overflow-y-auto">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 z-10">
-                  <tr className="border-b border-line bg-surface text-left text-xs uppercase tracking-[0.12em] text-muted">
-                    <th className="px-4 py-3">Repair bill</th>
-                    <th className="px-4 py-3">Date</th>
-                    <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3">Outlet</th>
-                    <th className="px-4 py-3 text-right">Paid</th>
-                    <th className="px-4 py-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-line">
-                  {repairJobs
-                    .filter((job) => Number(job.advancePaid ?? 0) > 0)
-                    .filter((job) => {
-                      const term = search.trim().toLowerCase();
-                      return !term || `${job.jobNo} ${job.customer?.name ?? ""} ${job.customer?.phone ?? ""}`.toLowerCase().includes(term);
-                    })
-                    .map((job) => (
-                      <tr
-                        key={job.id}
-                        onClick={() => openRepairDetail(job.id)}
-                        className={`cursor-pointer transition hover:bg-surface ${selectedRepairId === job.id ? "bg-brand/5" : ""}`}
-                      >
-                        <td className="px-4 py-3 font-mono text-xs">{job.jobNo}</td>
-                        <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(job.createdAt)}</td>
-                        <td className="px-4 py-3">{job.customer?.name ?? "—"}</td>
-                        <td className="px-4 py-3">{job.outlet?.name ?? "—"}</td>
-                        <td className="px-4 py-3 text-right font-semibold">{money(Number(job.advancePaid ?? 0))}</td>
-                        <td className="px-4 py-3 text-xs font-semibold">{job.status}</td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          ) : loading ? (
-            <p className="p-6 text-sm text-muted">Loading sales…</p>
-          ) : filteredSales.length === 0 ? (
-            <p className="p-6 text-sm text-muted">
-              {search ? "No sales match your search." : "No sales found for the selected filters."}
-            </p>
+          {loading ? (
+            <p className="p-6 text-sm text-muted">Loading history…</p>
           ) : (
             <div className="flex-1 overflow-x-auto overflow-y-auto">
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10">
                   <tr className="border-b border-line bg-surface text-left text-xs uppercase tracking-[0.12em] text-muted">
-                    <th className="px-4 py-3">Receipt #</th>
+                    <th className="px-4 py-3">Bill / job #</th>
                     <th className="px-4 py-3">Date</th>
                     <th className="px-4 py-3">Outlet</th>
-                    <th className="px-4 py-3">Cashier</th>
+                    <th className="px-4 py-3">Staff</th>
                     <th className="px-4 py-3">Customer</th>
-                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3 text-right">Amount</th>
+                    <th className="px-4 py-3">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {displaySales.map((sale) => (
-                    <tr
-                      key={sale.id}
-                      onClick={() => openDetail(sale.id)}
-                      className={`cursor-pointer transition hover:bg-surface ${selectedId === sale.id ? "bg-brand/5" : ""}`}
-                    >
-                      <td className="px-4 py-3">
-                        <span className="block font-mono text-xs">{sale.receiptNo}</span>
-                        {sale.creditDueDate && <CreditBadge sale={sale} />}
-                      </td>
+                  {billType === "THIRD_PARTY" ? thirdPartyBills.map((bill) => (
+                    <tr key={bill.id} onClick={() => { setSelectedThirdPartyId(bill.id); setSelectedId(null); setSelectedRepairId(null); }} className={`cursor-pointer transition hover:bg-surface ${selectedThirdPartyId === bill.id ? "bg-brand/5" : ""}`}>
+                      <td className="px-4 py-3 font-mono text-xs">{bill.billNo}<span className="mt-1 block font-sans text-xs text-muted">{bill.provider}</span></td>
+                      <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(bill.createdAt)}</td>
+                      <td className="px-4 py-3">{bill.outlet.name}</td>
+                      <td className="px-4 py-3">{bill.cashier.fullName}</td>
+                      <td className="px-4 py-3 text-muted">{bill.customerName ?? bill.accountName ?? "—"}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{money(bill.totalAmount)}</td>
+                      <td className="px-4 py-3"><StatusBadge status={bill.status} /></td>
+                    </tr>
+                  )) : billType === "REPAIR" ? displayRepairJobs.map((job) => (
+                    <tr key={job.id} onClick={() => openRepairDetail(job.id)} className={`cursor-pointer transition hover:bg-surface ${selectedRepairId === job.id ? "bg-brand/5" : ""}`}>
+                      <td className="px-4 py-3 font-mono text-xs">{job.jobNo}<span className="mt-1 block font-sans text-xs text-muted">{job.deviceBrand} {job.deviceModel}</span></td>
+                      <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(job.createdAt)}</td>
+                      <td className="px-4 py-3">{job.outlet?.name ?? "—"}</td>
+                      <td className="px-4 py-3">{job.createdBy.fullName}</td>
+                      <td className="px-4 py-3 text-muted">{job.customer?.name ?? "—"}</td>
+                      <td className="px-4 py-3 text-right font-semibold">{money(Number(job.totalCost ?? 0))}</td>
+                      <td className="px-4 py-3"><StatusBadge status={job.status} /></td>
+                    </tr>
+                  )) : displaySales.map((sale) => (
+                    <tr key={sale.id} onClick={() => openDetail(sale.id)} className={`cursor-pointer transition hover:bg-surface ${selectedId === sale.id ? "bg-brand/5" : ""}`}>
+                      <td className="px-4 py-3 font-mono text-xs">{sale.receiptNo}{sale.creditDueDate && <CreditBadge sale={sale} />}</td>
                       <td className="px-4 py-3 text-xs text-muted">{DATE_FMT(sale.createdAt)}</td>
                       <td className="px-4 py-3">{sale.outlet.name}</td>
                       <td className="px-4 py-3">{sale.cashier.fullName}</td>
                       <td className="px-4 py-3 text-muted">{sale.customer?.name ?? "—"}</td>
                       <td className="px-4 py-3 text-right font-semibold">{money(sale.total)}</td>
+                      <td className="px-4 py-3"><StatusBadge status={sale.status} /></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {visibleCount === 0 && <p className="p-6 text-sm text-muted">{search || fromDate || toDate || outletId ? "No records match the selected filters." : "No records found."}</p>}
             </div>
           )}
 
@@ -383,7 +387,7 @@ export function SalesHistoryScreen() {
           {totalPages > 1 && (
             <div className="flex items-center justify-between border-t border-line px-4 py-3">
               <p className="text-xs text-muted">
-                Page {page} of {totalPages} · {filteredSales.length} sales
+                Page {page} of {totalPages} · {total} records
               </p>
               <div className="flex gap-2">
                 <button
@@ -419,20 +423,40 @@ export function SalesHistoryScreen() {
               if (!bill) return <p className="text-sm text-muted">Bill not found.</p>;
               return (
                 <>
-                  <div>
-                    <p className="font-mono text-xs text-muted">{bill.billNo}</p>
-                    <h3 className="mt-1 text-lg font-bold">Third-party bill</h3>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-xs text-muted">{bill.billNo}</p>
+                      <p className="mt-0.5 text-xs text-muted">{DATE_FMT(bill.createdAt)}</p>
+                    </div>
+                    {bill.status === "COMPLETED" && (
+                      <button type="button" onClick={() => setReprintThirdPartyBill(bill)} className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface">Reprint Bill</button>
+                    )}
                   </div>
                   <div className="rounded-2xl border border-line bg-surface p-3 space-y-1 text-xs">
+                    <MetaRow label="Outlet" value={bill.outlet.name} />
+                    <MetaRow label="Recorded by" value={bill.cashier.fullName} />
                     <MetaRow label="Provider" value={bill.provider} />
                     <MetaRow label="Customer" value={bill.customerName ?? bill.accountName ?? "—"} />
+                    {bill.customerPhone && <MetaRow label="Phone" value={bill.customerPhone} />}
                     <MetaRow label="Account" value={bill.accountRef ?? "—"} />
                     <MetaRow label="Reference" value={bill.referenceNo ?? "—"} />
-                    <MetaRow label="Method" value={bill.method} />
-                    <MetaRow label="Bill" value={money(bill.billAmount)} />
-                    <MetaRow label="Fee" value={money(bill.feeAmount)} />
-                    <MetaRow label="Total" value={money(bill.totalAmount)} />
-                    <MetaRow label="Status" value={bill.status} />
+                    <MetaRow label="Status" value={bill.status.replace(/_/g, " ")} />
+                  </div>
+                  <div>
+                    <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted">Bill details</p>
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm"><span>Provider bill amount</span><span className="font-semibold">{money(bill.billAmount)}</span></div>
+                      {Number(bill.feeAmount) > 0 && <div className="flex justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm"><span>Service fee</span><span className="font-semibold">{money(bill.feeAmount)}</span></div>}
+                    </div>
+                  </div>
+                  <div className="rounded-2xl border border-line bg-surface p-3 space-y-1 text-xs">
+                    <MetaRow label="Bill amount" value={money(bill.billAmount)} />
+                    {Number(bill.feeAmount) > 0 && <MetaRow label="Service fee" value={money(bill.feeAmount)} />}
+                    <div className="flex justify-between border-t border-line pt-1 text-sm font-bold text-ink"><span>Total</span><span>{money(bill.totalAmount)}</span></div>
+                  </div>
+                  <div>
+                    <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted">Payments</p>
+                    <div className="flex justify-between rounded-xl border border-line bg-surface px-3 py-2 text-xs"><span className="font-medium">{bill.method}</span><span>{money(bill.totalAmount)}</span></div>
                   </div>
                   {bill.note && <p className="rounded-xl bg-surface px-3 py-2 text-xs text-muted">Note: {bill.note}</p>}
                   {bill.status === "COMPLETED" && canManage && (
@@ -453,17 +477,43 @@ export function SalesHistoryScreen() {
               <p className="text-sm text-muted">Select a repair bill to view and void its payments.</p>
             ) : repairDetailLoading ? (
               <p className="text-sm text-muted">Loading repair payments…</p>
-            ) : repairSummary ? (
+            ) : repairSummary && repairDetail ? (
               <>
-                <div>
-                  <p className="font-mono text-xs text-muted">{repairSummary.jobNo}</p>
-                  <h3 className="mt-1 text-lg font-bold">Repair bill</h3>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-xs text-muted">{repairDetail.jobNo}</p>
+                    <p className="mt-0.5 text-xs text-muted">{DATE_FMT(repairDetail.createdAt)}</p>
+                  </div>
+                  <button type="button" onClick={() => setReprintRepairJob(repairDetail)} className="rounded-xl border border-line px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface">Reprint Bill</button>
                 </div>
                 <div className="rounded-2xl border border-line bg-surface p-3 space-y-1 text-xs">
-                  <MetaRow label="Status" value={repairSummary.status} />
+                  <MetaRow label="Outlet" value={repairDetail.outlet?.name ?? "—"} />
+                  <MetaRow label="Recorded by" value={repairDetail.createdBy.fullName} />
+                  <MetaRow label="Customer" value={repairDetail.customer?.name ?? "—"} />
+                  {repairDetail.customer?.phone && <MetaRow label="Phone" value={repairDetail.customer.phone} />}
+                  <MetaRow label="Device" value={`${repairDetail.deviceBrand} ${repairDetail.deviceModel}`} />
+                  {repairDetail.serialNo && <MetaRow label="Serial / barcode" value={repairDetail.serialNo} />}
+                  <MetaRow label="Technician" value={repairDetail.technician?.fullName ?? "Unassigned"} />
+                  <MetaRow label="Status" value={repairDetail.status.replace(/_/g, " ")} />
+                </div>
+                <div>
+                  <p className="mb-2 text-xs font-medium uppercase tracking-[0.12em] text-muted">Items</p>
+                  <div className="space-y-1.5">
+                    {repairDetail.parts.filter((part) => part.used).map((part) => (
+                      <div key={part.id} className="flex justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm">
+                        <div><p className="font-medium">{part.item.name}</p><p className="text-xs text-muted">{part.quantity} × {money(part.unitCost)}</p></div>
+                        <p className="font-semibold">{money(part.subtotal)}</p>
+                      </div>
+                    ))}
+                    {repairDetail.parts.every((part) => !part.used) && <p className="rounded-xl border border-line bg-surface px-3 py-2 text-sm text-muted">No parts used.</p>}
+                    <div className="flex justify-between rounded-xl border border-line bg-surface px-3 py-2 text-sm"><span>Labor</span><span className="font-semibold">{money(repairDetail.laborCost)}</span></div>
+                  </div>
+                  {repairDetail.problemDesc && <p className="mt-2 rounded-xl bg-surface px-3 py-2 text-xs text-muted">Problem: {repairDetail.problemDesc}</p>}
+                </div>
+                <div className="rounded-2xl border border-line bg-surface p-3 space-y-1 text-xs">
                   <MetaRow label="Total" value={money(Number(repairSummary.totalCost))} />
                   <MetaRow label="Paid" value={money(Number(repairSummary.totalPaid))} />
-                  <MetaRow label="Balance" value={money(Number(repairSummary.balance))} />
+                  <div className="flex justify-between border-t border-line pt-1 text-sm font-bold text-ink"><span>Balance</span><span>{money(Number(repairSummary.balance))}</span></div>
                 </div>
                 <div className="space-y-2">
                   <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">Payments</p>
@@ -487,6 +537,9 @@ export function SalesHistoryScreen() {
                             Select to void
                           </button>
                         )}
+                      </div>
+                      <div className="mt-2 space-y-1 border-t border-line pt-2">
+                        {transaction.legs.map((leg, index) => <div key={`${transaction.id}-${index}`} className="flex justify-between text-xs"><span>{leg.reference ? `${leg.method} (${leg.reference})` : leg.method}</span><span>{money(leg.amount)}</span></div>)}
                       </div>
                       {transaction.status === "ACTIVE" && canManage && (
                         <div className="mt-3 space-y-2 border-t border-line pt-3">
@@ -646,6 +699,10 @@ export function SalesHistoryScreen() {
         receipt={reprintReceipt}
         onClose={() => setReprintReceipt(null)}
       />
+      <RepairReceiptModal job={reprintRepairJob} onClose={() => setReprintRepairJob(null)} />
+      {reprintThirdPartyBill && (
+        <ThirdPartyBillReceiptModal bill={reprintThirdPartyBill} onClose={() => setReprintThirdPartyBill(null)} />
+      )}
       <CameraBarcodeScannerModal
         open={cameraScannerOpen}
         onClose={() => setCameraScannerOpen(false)}
@@ -654,7 +711,7 @@ export function SalesHistoryScreen() {
           setPage(1);
           searchInputRef.current?.focus();
         }}
-        title="Scan POS or repair bill"
+        title="Scan bill barcode"
       />
     </div>
   );
@@ -667,6 +724,15 @@ function MetaRow({ label, value, className }: { label: string; value: string; cl
       <span className="font-medium text-right">{value}</span>
     </div>
   );
+}
+
+function StatusBadge({ status }: { status: string }) {
+  const color = ["COMPLETED", "DONE", "DELIVERED"].includes(status)
+    ? "bg-emerald-100 text-emerald-700"
+    : ["VOIDED", "CANCELLED"].includes(status)
+      ? "bg-rose-100 text-rose-700"
+      : "bg-amber-100 text-amber-800";
+  return <span className={`rounded-full px-2 py-1 text-xs font-semibold ${color}`}>{status.replace(/_/g, " ")}</span>;
 }
 
 function CreditBadge({ sale }: { sale: SaleReceipt }) {

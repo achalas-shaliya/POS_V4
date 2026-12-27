@@ -304,6 +304,8 @@ export type RepairPaymentSummary = {
 export type RepairJobSummary = {
   id: string;
   jobNo: string;
+  deviceBrand: string;
+  deviceModel: string;
   status: "PENDING" | "IN_PROGRESS" | "DONE" | "DELIVERED" | "CANCELLED";
   laborCost: number | string;
   totalCost?: number | string;
@@ -312,6 +314,7 @@ export type RepairJobSummary = {
   outlet?: { id: string; name: string };
   customer?: { id: string; name: string; phone?: string | null };
   technician?: { id: string; fullName: string } | null;
+  createdBy: { id: string; fullName: string };
   _count?: { parts: number; payments: number };
 };
 
@@ -1026,9 +1029,13 @@ export const api = {
     page?: number;
     limit?: number;
     outletId?: string;
+    search?: string;
+    paidOnly?: "true";
     customerId?: string;
     technicianId?: string;
     status?: string;
+    fromDate?: string;
+    toDate?: string;
   }) => requestPaginated<RepairJobSummary>("/repairs", { page: 1, limit: 100, ...params }),
   getRepairJob: (id: string) => request<RepairJobDetail>(`/repairs/${id}`),
   getRepairPaymentSummary: (repairId: string) => request<RepairPaymentSummary>(`/payments/repairs/${repairId}/summary`),

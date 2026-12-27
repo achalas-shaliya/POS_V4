@@ -42,6 +42,7 @@ export const listThirdPartyBills = async (input: ListThirdPartyBillsInput) => {
       AND: [
         ...(input.search ? [{ OR: [
           { billNo: { contains: input.search } },
+          { cashier: { is: { fullName: { contains: input.search } } } },
           { provider: { contains: input.search } },
           { accountName: { contains: input.search } },
           { accountRef: { contains: input.search } },

@@ -511,6 +511,8 @@ export const listJobs = async (input: ListRepairJobsInput) => {
   const { skip, take } = getPaginationArgs(input);
   const [data, total] = await repo.listJobs(skip, take, {
     outletId:     input.outletId,
+    search:       input.search,
+    paidOnly:     input.paidOnly,
     customerId:   input.customerId,
     technicianId: input.technicianId,
     status:       input.status,

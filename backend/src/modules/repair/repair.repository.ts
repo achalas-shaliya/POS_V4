@@ -13,6 +13,7 @@ const JOB_SUMMARY_INCLUDE = {
   outlet:     { select: { id: true, name: true } },
   customer:   { select: { id: true, name: true, phone: true } },
   technician: { select: { id: true, fullName: true } },
+  createdBy:  { select: { id: true, fullName: true } },
   _count:     { select: { parts: true, payments: true } },
 } satisfies Prisma.RepairJobInclude;
 
@@ -50,11 +51,24 @@ export const listJobs = (
   take: number,
   filters: Pick<
     ListRepairJobsInput,
-    'outletId' | 'customerId' | 'technicianId' | 'status' | 'fromDate' | 'toDate'
+    'outletId' | 'search' | 'paidOnly' | 'customerId' | 'technicianId' | 'status' | 'fromDate' | 'toDate'
   >,
 ) => {
+  const search = filters.search?.trim();
   const where: Prisma.RepairJobWhereInput = {
     ...(filters.outletId     && { outletId:     filters.outletId }),
+    ...(filters.paidOnly === 'true' && { advancePaid: { gt: 0 } }),
+    ...(search && {
+      OR: [
+        { jobNo: { contains: search } },
+        { serialNo: { contains: search } },
+        { deviceBrand: { contains: search } },
+        { deviceModel: { contains: search } },
+        { customer: { is: { OR: [{ name: { contains: search } }, { phone: { contains: search } }] } } },
+        { technician: { is: { fullName: { contains: search } } } },
+        { createdBy: { is: { fullName: { contains: search } } } },
+      ],
+    }),
     ...(filters.customerId   && { customerId:   filters.customerId }),
     ...(filters.technicianId && { technicianId: filters.technicianId }),
     ...(filters.status       && { status:       filters.status as RepairStatus }),
