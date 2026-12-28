@@ -268,9 +268,9 @@ export function SalesHistoryScreen() {
   // Render
   // ---------------------------------------------------------------------------
   return (
-    <div className="relative grid gap-5 md:h-full xl:grid-cols-[1.3fr_0.9fr] xl:items-stretch xl:overflow-hidden">
+    <div className="relative grid min-w-0 grid-cols-1 gap-5 md:h-full xl:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)] xl:items-stretch xl:overflow-hidden">
       {/* ── Left: list ── */}
-      <section className="flex min-h-0 flex-col gap-4">
+      <section className="flex min-w-0 flex-col gap-4">
         {/* Toolbar */}
         <div className="card space-y-3 p-4">
           <div>
@@ -413,7 +413,7 @@ export function SalesHistoryScreen() {
       </section>
 
       {/* ── Right: detail ── */}
-      <aside>
+      <aside className="min-w-0">
         {billType === "THIRD_PARTY" ? (
           <div className="card space-y-4 p-5">
             {!selectedThirdPartyId ? (

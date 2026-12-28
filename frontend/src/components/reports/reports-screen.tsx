@@ -216,7 +216,7 @@ function SalesTab({ from, to, outletId }: { from: string; to: string; outletId: 
         <KpiCard label="Total Discounts" value={money(summary?.totalDiscounts ?? 0)} sub={`${summary?.voidedSales ?? 0} voided`} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Payment method breakdown */}
         <div className="rounded-[28px] border border-line bg-white p-6">
           <SectionLabel>Breakdown</SectionLabel>
@@ -358,7 +358,7 @@ function RepairsTab({ from, to, outletId }: { from: string; to: string; outletId
         <KpiCard label="Parts Cost"     value={money(summary?.totalPartsCost ?? 0)} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Jobs by status */}
         <div className="rounded-[28px] border border-line bg-white p-6">
           <SectionLabel>Overview</SectionLabel>
@@ -852,7 +852,7 @@ function CashTab({ from, to, outletId }: { from: string; to: string; outletId: s
         />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
         {/* Movement type breakdown */}
         <div className="rounded-[28px] border border-line bg-white p-6">
           <SectionLabel>Breakdown</SectionLabel>
@@ -962,7 +962,7 @@ function WarehouseHealthTab() {
   if (!summaries.length) return <Empty text="No warehouses found." />;
 
   return (
-    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
       {summaries.map((wh) => (
         <div key={wh.id} className="rounded-[28px] border border-line bg-white p-6">
           <div className="flex items-start justify-between gap-3">
@@ -1075,7 +1075,7 @@ function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; 
         <KpiCard label="Total collected" value={money(report.totalAmount)} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
         <div className="space-y-3">
           <SectionLabel>By cashier</SectionLabel>
           {report.byCashier.length === 0 ? <Empty text="No cashier activity." /> : (
@@ -1147,7 +1147,7 @@ export default function ReportsScreen() {
   };
 
   return (
-    <div className="space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
+    <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
 
       {/* Filter bar + tab selector row */}
       <div className="flex flex-col gap-4 xl:shrink-0">
@@ -1157,7 +1157,7 @@ export default function ReportsScreen() {
             onFrom={setFromDate} onTo={setToDate} onOutlet={setOutletId} onApply={handleApply}
           />
           {/* Tab pill bar */}
-          <div className="flex rounded-2xl border border-line bg-surface p-1 gap-1 self-end shrink-0">
+          <div className="flex w-full max-w-full flex-wrap gap-1 rounded-2xl border border-line bg-surface p-1 lg:w-auto lg:shrink">
             {TABS.map((t) => (
               <button
                 key={t.id}

@@ -490,9 +490,9 @@ export function AdminScreen() {
   }
 
   return (
-    <div className="space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between xl:shrink-0">
-        <div className="flex gap-4">
+    <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
+      <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:shrink-0">
+        <div className="flex flex-wrap gap-3">
           <div className="rounded-[24px] border border-line bg-white px-5 py-4">
             <p className="text-xs text-muted">Users</p>
             <p className="mt-1 text-2xl font-bold">{users.length}</p>
@@ -506,7 +506,7 @@ export function AdminScreen() {
             <p className="mt-1 text-2xl font-bold">{devices.length}</p>
           </div>
         </div>
-        <div className="flex rounded-2xl border border-line bg-surface p-1 gap-1 self-end sm:self-auto shrink-0">
+        <div className="flex w-full max-w-full flex-wrap gap-1 rounded-2xl border border-line bg-surface p-1 2xl:w-auto 2xl:shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("users")}
@@ -613,8 +613,8 @@ export function AdminScreen() {
       {message ? <p className="text-sm font-medium text-emerald-700">{message}</p> : null}
 
       {activeTab === "users" && (
-        <div className="space-y-5 xl:flex-1 xl:overflow-y-auto">
-          <div className="rounded-[28px] border border-line bg-white p-5">
+        <div className="min-w-0 space-y-5 xl:flex-1 xl:overflow-y-auto">
+          <div className="min-w-0 rounded-[28px] border border-line bg-white p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage users</p>
@@ -628,8 +628,8 @@ export function AdminScreen() {
               />
             </div>
 
-            <div className="mt-5 grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
-              <div className="rounded-[24px] border border-line bg-surface p-4">
+            <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+              <div className="min-w-0 rounded-[24px] border border-line bg-surface p-4">
                 <h4 className="font-semibold">Add user</h4>
                 <div className="mt-4 space-y-3">
                   <input
@@ -668,7 +668,7 @@ export function AdminScreen() {
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-[24px] border border-line">
+              <div className="min-w-0 overflow-hidden rounded-[24px] border border-line">
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-line text-sm">
                     <thead className="bg-surface text-left text-muted">
@@ -736,7 +736,7 @@ export function AdminScreen() {
               </span>
             </div>
 
-            <div className="mt-5 grid gap-4 lg:grid-cols-[0.9fr_1.1fr]">
+            <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
               <div className="rounded-[24px] border border-line bg-surface p-4">
                 <h4 className="font-semibold">Create role</h4>
                 <div className="mt-4 space-y-3">
@@ -786,12 +786,12 @@ export function AdminScreen() {
                   const memberCount = users.filter((user) => user.role?.id === role.id).length;
                   return (
                     <article key={role.id} className="rounded-[24px] border border-line bg-surface p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
                           <h4 className="text-lg font-semibold">{role.name}</h4>
                           <p className="mt-1 text-sm text-muted">{role.description ?? "No description"}</p>
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-brand">
                             {memberCount} members
                           </span>
@@ -1005,7 +1005,7 @@ export function AdminScreen() {
             </span>
           </div>
 
-          <div className="mt-5 grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
+          <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
             <div className="rounded-[24px] border border-line bg-surface p-4">
               <h4 className="font-semibold">{editingWarehouseId ? "Edit warehouse" : "Add warehouse"}</h4>
               <div className="mt-4 space-y-3">
@@ -1082,7 +1082,7 @@ export function AdminScreen() {
             </span>
           </div>
 
-          <div className="mt-5 grid gap-4 lg:grid-cols-2">
+          <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-2">
             <label className="flex items-center justify-between rounded-[24px] border border-line bg-surface p-4">
               <div>
                 <p className="font-semibold">Enable WhatsApp notifications</p>
@@ -1220,7 +1220,7 @@ export function AdminScreen() {
               </span>
             </div>
 
-            <div className="mt-5 grid gap-4 lg:grid-cols-[0.95fr_1.05fr]">
+            <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
               <div className="rounded-[24px] border border-line bg-surface p-4">
                 <h4 className="font-semibold">Add device</h4>
                 <div className="mt-4 space-y-3">

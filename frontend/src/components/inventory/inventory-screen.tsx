@@ -826,14 +826,14 @@ export function InventoryScreen() {
   }
 
   return (
-    <div className="space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
+    <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
       {loading ? <p className="text-sm text-muted">Loading inventory workspace...</p> : null}
       {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
       {message ? <p className="text-sm font-medium text-emerald-700">{message}</p> : null}
 
       {/* Stats + tabs */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-3">
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="flex flex-wrap gap-3">
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
             <p className="text-xs text-muted">Total units</p>
             <p className="mt-0.5 text-2xl font-bold">{totalUnits}</p>
@@ -852,7 +852,7 @@ export function InventoryScreen() {
           </button>
         </div>
 
-        <div className="flex rounded-2xl border border-line bg-surface p-1 gap-1">
+        <div className="flex w-full max-w-full flex-wrap gap-1 rounded-2xl border border-line bg-surface p-1 xl:w-auto xl:shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("return-stock")}
@@ -894,8 +894,8 @@ export function InventoryScreen() {
       {/* Tab: Return Stock */}
       {activeTab === "return-stock" && (
         <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0">
-          <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr] xl:flex-1 xl:min-h-0 xl:items-stretch">
-            <div className="space-y-5 xl:overflow-y-auto">
+          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] xl:flex-1 xl:min-h-0 xl:items-stretch">
+            <div className="min-w-0 space-y-5 xl:overflow-y-auto">
               <div className="rounded-[28px] border border-line bg-white p-5">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Return stock</p>
                 <h3 className="mt-1 text-xl font-bold">Shop-wise remaining return stock</h3>
@@ -1045,14 +1045,14 @@ export function InventoryScreen() {
       {/* Tab: Stock */}
       {activeTab === "stock" && (
         <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0">
-          <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr] xl:flex-1 xl:min-h-0 xl:items-stretch">
+          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between xl:shrink-0">
+              <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between xl:shrink-0">
                 <div>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Stock table</p>
                   <h3 className="mt-1 text-xl font-bold">Live stock snapshot</h3>
                 </div>
-                <div className="flex flex-col gap-3 md:flex-row">
+                <div className="flex flex-col gap-3 2xl:flex-row">
                   <div className="relative w-full md:w-72">
                     <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring" />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
@@ -1627,7 +1627,7 @@ export function InventoryScreen() {
       {/* Tab: Category */}
       {activeTab === "category" && (
         <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0">
-          <div className="grid gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
+          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Catalog setup</p>
               <h3 className="mt-1 text-xl font-bold xl:shrink-0">New category</h3>
@@ -1683,7 +1683,7 @@ export function InventoryScreen() {
       {/* Tab: Brand */}
       {activeTab === "brand" && (
         <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0">
-          <div className="grid gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
+          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Catalog setup</p>
               <h3 className="mt-1 text-xl font-bold xl:shrink-0">New brand</h3>
@@ -1735,7 +1735,7 @@ export function InventoryScreen() {
       {/* Tab: Restock */}
       {activeTab === "restock" && (
         <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0">
-          <div className="grid gap-5 xl:grid-cols-[1fr_1.2fr] xl:flex-1 xl:min-h-0 xl:items-stretch">
+          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:flex-1 xl:min-h-0 xl:items-stretch">
 
             {/* Left: settings + add-line form */}
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0 xl:overflow-y-auto">

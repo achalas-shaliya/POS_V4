@@ -168,7 +168,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className={`flex min-h-screen w-full flex-col md:grid md:h-screen md:gap-4 md:overflow-hidden md:px-6 md:py-4 ${sidebarCollapsed ? "md:grid-cols-[72px_1fr]" : "md:grid-cols-[250px_1fr]"}`}>
+    <div className={`flex min-h-screen w-full flex-col lg:grid lg:h-screen lg:gap-4 lg:overflow-hidden lg:px-6 lg:py-4 ${sidebarCollapsed ? "lg:grid-cols-[72px_1fr]" : "lg:grid-cols-[250px_1fr]"}`}>
       {/* ── Mobile backdrop ── */}
       {sidebarOpen && (
         <div
@@ -179,7 +179,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
       {/* ── Sidebar ── */}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col rounded-r-2xl border-r border-line bg-surface-elevated p-5 shadow-xl transition-[width,transform] duration-200 md:static md:flex md:h-full md:w-full md:translate-x-0 md:overflow-y-auto md:rounded-2xl md:border md:shadow-sm ${sidebarCollapsed ? "md:p-3" : "md:p-5"} ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col overflow-y-auto rounded-r-2xl border-r border-line bg-surface-elevated p-5 shadow-xl transition-[width,transform] duration-200 lg:static lg:flex lg:h-full lg:w-full lg:translate-x-0 lg:rounded-2xl lg:border lg:shadow-sm ${sidebarCollapsed ? "lg:p-3" : "lg:p-5"} ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         {sidebarCollapsed ? (
           <div className="flex h-full flex-col items-center">
@@ -207,16 +207,16 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         ) : (
           <>
-            <button type="button" onClick={() => setSidebarCollapsed(true)} className="absolute right-3 top-3 hidden h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold md:flex" aria-label="Collapse dashboard sidebar" title="Collapse sidebar">‹</button>
+            <button type="button" onClick={() => setSidebarCollapsed(true)} className="absolute right-3 top-3 hidden h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold lg:flex" aria-label="Collapse dashboard sidebar" title="Collapse sidebar">‹</button>
             {sidebarContent}
           </>
         )}
       </aside>
 
       {/* ── Main ── */}
-      <div className="flex flex-1 flex-col md:h-full md:overflow-hidden md:px-0 md:py-0">
+      <div className="flex flex-1 flex-col lg:h-full lg:overflow-hidden lg:px-0 lg:py-0">
         {/* Mobile hamburger — sticky bar, only visible on small screens */}
-        <div className="sticky top-0 z-10 flex items-center border-b border-line bg-surface px-4 py-2 md:hidden">
+        <div className="sticky top-0 z-10 flex items-center border-b border-line bg-surface px-4 py-2 lg:hidden">
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
@@ -229,7 +229,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </button>
         </div>
 
-        <div className="card min-w-0 flex-1 overflow-y-auto md:min-h-0 p-4 md:p-6">{children}</div>
+        <div className="card min-w-0 flex-1 overflow-y-auto p-4 lg:min-h-0 lg:p-6">{children}</div>
       </div>
     </div>
   );
