@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, type PrintJobRecord, type SaleReceipt, type RepairJobDetail, type ThirdPartyBillRecord } from "@/lib/api";
 import { ReceiptModal } from "@/components/pos/receipt-modal";
@@ -111,7 +112,7 @@ export function PrintQueueScreen() {
         {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
 
         <div className="card overflow-hidden p-0">
-          {loading ? <p className="p-6 text-sm text-muted">Loading print queue…</p> : visibleJobs.length === 0 ? (
+          {loading ? <div className="p-6"><LoadingSkeleton variant="table" rows={5} /></div> : visibleJobs.length === 0 ? (
             <p className="p-6 text-sm text-muted">No {status.toLowerCase()} {billTypeFilter === "ALL" ? "" : `${billTypeFilter === "THIRD_PARTY" ? "third-party" : billTypeFilter.toLowerCase()} `}print jobs.</p>
           ) : (
             <div className="overflow-x-auto">

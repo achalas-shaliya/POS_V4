@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, type OutletRecord, type ThirdPartyBillRecord, type ThirdPartyBillProvider } from "@/lib/api";
 
@@ -223,7 +224,7 @@ export function ThirdPartyBillsScreen() {
         </div>
 
         <div className="mt-4 flex-1 space-y-2 overflow-y-auto">
-          {loading ? <p className="text-sm text-muted">Loading…</p> : bills.length === 0 ? <p className="text-sm text-muted">No third-party bill payments found.</p> : bills.map((bill) => (
+          {loading ? <div className="p-4"><LoadingSkeleton variant="table" rows={5} /></div> : bills.length === 0 ? <p className="text-sm text-muted">No third-party bill payments found.</p> : bills.map((bill) => (
             <button
               type="button"
               key={bill.id}

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { api, type AuditLogRecord, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord, type ThirdPartyBillProvider } from "@/lib/api";
@@ -573,7 +574,7 @@ export function AdminScreen() {
         </div>
       </div>
 
-      {loading ? <p className="text-sm text-muted">Loading administration workspace...</p> : null}
+      {loading ? <div className="max-w-3xl"><LoadingSkeleton variant="cards" rows={3} /></div> : null}
       {(session?.user?.role === "MANAGER" || session?.user?.role === "SUPER_ADMIN" || session?.user?.role === "DEVELOPER") && (
         <div className="rounded-[24px] border border-line bg-white p-4 xl:shrink-0">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1156,7 +1157,7 @@ export function AdminScreen() {
           </div>
           <div className="overflow-hidden rounded-[24px] border border-line bg-white xl:h-[calc(100%-92px)] xl:overflow-y-auto">
             {auditLoading ? (
-              <p className="p-5 text-sm text-muted">Loading activity…</p>
+              <div className="p-5"><LoadingSkeleton variant="table" rows={5} /></div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="min-w-full divide-y divide-line text-sm">

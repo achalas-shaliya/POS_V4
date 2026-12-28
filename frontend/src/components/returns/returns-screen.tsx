@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -355,7 +356,7 @@ export function ReturnsScreen() {
         {/* Table */}
         <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-line">
           {loading ? (
-            <p className="p-6 text-sm text-muted">Loading returns…</p>
+            <div className="p-6"><LoadingSkeleton variant="table" rows={5} /></div>
           ) : filteredReturns.length === 0 ? (
             <p className="p-6 text-sm text-muted">No return requests found.</p>
           ) : (
@@ -557,7 +558,7 @@ export function ReturnsScreen() {
         {selectedId && !panelOpen && (
           <div className="rounded-[28px] border border-line bg-white p-6 space-y-4">
             {detailLoading ? (
-              <p className="text-sm text-muted">Loading…</p>
+              <LoadingSkeleton variant="list" rows={3} />
             ) : detail ? (
               <>
                 <div className="flex items-start justify-between gap-2">

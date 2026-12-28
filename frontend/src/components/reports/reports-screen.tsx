@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import {
   api,
@@ -203,7 +204,7 @@ function SalesTab({ from, to, outletId }: { from: string; to: string; outletId: 
 
   useEffect(() => { void load(); }, [load]);
 
-  if (loading && !summary) return <p className="py-8 text-center text-sm text-muted">Loading sales data…</p>;
+  if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   return (
@@ -345,7 +346,7 @@ function RepairsTab({ from, to, outletId }: { from: string; to: string; outletId
 
   useEffect(() => { void load(); }, [load]);
 
-  if (loading && !summary) return <p className="py-8 text-center text-sm text-muted">Loading repair data…</p>;
+  if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   const totalJobs = summary?.byStatus.reduce((a, r) => a + r.count, 0) ?? 0;
@@ -518,7 +519,7 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
     return acc;
   }, {});
 
-  if (loading && !snapshot) return <p className="py-8 text-center text-sm text-muted">Loading inventory data…</p>;
+  if (loading && !snapshot) return <div className="py-8"><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   return (
@@ -835,7 +836,7 @@ function CashTab({ from, to, outletId }: { from: string; to: string; outletId: s
 
   useEffect(() => { void load(); }, [load]);
 
-  if (loading && !summary) return <p className="py-8 text-center text-sm text-muted">Loading cash data…</p>;
+  if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   const diff = summary?.totalDifference ?? 0;
@@ -957,7 +958,7 @@ function WarehouseHealthTab() {
     void load();
   }, []);
 
-  if (loading)           return <p className="py-8 text-center text-sm text-muted">Loading warehouse data…</p>;
+  if (loading)           return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error)             return <p className="text-sm font-medium text-rose-600">{error}</p>;
   if (!summaries.length) return <Empty text="No warehouses found." />;
 
@@ -1024,7 +1025,7 @@ function NotificationsTab({ from, to }: { from: string; to: string }) {
       .finally(() => setLoading(false));
   }, [from, to]);
 
-  if (loading) return <p className="py-8 text-center text-sm text-muted">Loading notification data...</p>;
+  if (loading) return <div className="py-8"><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   return (
@@ -1062,7 +1063,7 @@ function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; 
     }).then(setReport).catch((err) => setError(err instanceof Error ? err.message : "Failed to load third-party bill report")).finally(() => setLoading(false));
   }, [from, to, outletId]);
 
-  if (loading) return <p className="text-sm text-muted">Loading third-party bill report…</p>;
+  if (loading) return <div><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
   if (!report) return null;
 

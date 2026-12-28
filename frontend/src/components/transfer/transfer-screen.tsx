@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingSpinner } from "@/components/shared/loading-spinner";
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
@@ -64,6 +66,7 @@ export function TransferScreen() {
   const [items, setItems] = useState<ItemRecord[]>([]);
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [sourceStock, setSourceStock] = useState<Map<string, number>>(new Map());
+  const [sourceStockLoading, setSourceStockLoading] = useState(false);
 
   // ── Transfer builder ────────────────────────────────────────────────────
   const [fromType, setFromType] = useState<LocationType>("WAREHOUSE");
@@ -166,7 +169,7 @@ export function TransferScreen() {
     : 0;
   const pickerQtyNum = Math.floor(Number(pickerQty));
   const pickerQtyExceedsStock =
-    !!selectedPickerItem && !!fromId && pickerQtyNum > availableForSelectedItem;
+    !!selectedPickerItem && !!fromId && !sourceStockLoading && pickerQtyNum > availableForSelectedItem;
 
   // Close item dropdown when clicking outside
   useEffect(() => {
@@ -181,7 +184,15 @@ export function TransferScreen() {
 
   // ── Fetch source location stock whenever fromType/fromId changes ──────────
   useEffect(() => {
-    if (!fromId) { setSourceStock(new Map()); return; }
+    if (!fromId) {
+      setSourceStock(new Map());
+      setSourceStockLoading(false);
+      return;
+    }
+
+    let active = true;
+    setSourceStock(new Map());
+    setSourceStockLoading(true);
     const fetch = async () => {
       try {
         const response = fromType === "WAREHOUSE"
@@ -191,18 +202,24 @@ export function TransferScreen() {
         for (const row of response.data) {
           map.set(row.item.id, (map.get(row.item.id) ?? 0) + row.quantity);
         }
-        setSourceStock(map);
-      } catch {
-        setSourceStock(new Map());
+        if (active) setSourceStock(map);
+      } catch (err) {
+        if (active) {
+          setSourceStock(new Map());
+          setError(err instanceof Error ? err.message : "Failed to load source stock");
+        }
+      } finally {
+        if (active) setSourceStockLoading(false);
       }
     };
     void fetch();
+    return () => { active = false; };
   }, [fromType, fromId]);
 
   // ── Add item to basket ───────────────────────────────────────────────────
   const addToBasket = () => {
     const qty = Math.floor(Number(pickerQty));
-    if (!selectedPickerItem || qty <= 0) return;
+    if (!selectedPickerItem || sourceStockLoading || qty <= 0) return;
 
     if (pickerQtyExceedsStock) {
       setError(
@@ -461,7 +478,7 @@ export function TransferScreen() {
         </div>
       </div>
 
-      {loading && <p className="text-sm text-muted xl:shrink-0">Loading transfer workspace...</p>}
+      {loading && <div className="max-w-56 xl:shrink-0"><LoadingSkeleton variant="text" rows={1} /></div>}
       {error && <p className="text-sm font-medium text-rose-600 xl:shrink-0">{error}</p>}
       {message && <p className="text-sm font-medium text-emerald-700 xl:shrink-0">{message}</p>}
 
@@ -557,6 +574,11 @@ export function TransferScreen() {
                     </div>
                     </div>
                     {selectedPickerItem && !itemDropdownOpen && (() => {
+                      if (sourceStockLoading) {
+                        return (
+                          <div className="mt-1 max-w-48"><LoadingSkeleton variant="text" rows={1} /></div>
+                        );
+                      }
                       const avail = sourceStock.get(selectedPickerItem.id) ?? 0;
                       return (
                         <p className={`mt-1 text-xs font-medium ${avail === 0 ? "text-rose-500" : avail <= 5 ? "text-amber-500" : "text-emerald-600"}`}>
@@ -596,8 +618,13 @@ export function TransferScreen() {
                         })}
                       </ul>
                     )}
-                    {itemDropdownOpen && filteredItems.length === 0 && (
+                    {itemDropdownOpen && !loading && filteredItems.length === 0 && (
                       <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">No items found</div>
+                    )}
+                    {itemDropdownOpen && loading && (
+                      <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">
+                        <LoadingSkeleton variant="list" rows={3} />
+                      </div>
                     )}
                   </div>
                   <div>
@@ -612,7 +639,7 @@ export function TransferScreen() {
                       }`}
                       placeholder="Qty"
                     />
-                    {pickerQtyExceedsStock && (
+                    {pickerQtyExceedsStock && !sourceStockLoading && (
                       <p className="mt-1 text-xs font-medium text-rose-500">
                         Max {availableForSelectedItem} unit{availableForSelectedItem !== 1 ? "s" : ""}
                       </p>
@@ -621,7 +648,7 @@ export function TransferScreen() {
                   <button
                     type="button"
                     onClick={addToBasket}
-                    disabled={!selectedPickerItem || Number(pickerQty) <= 0 || pickerQtyExceedsStock}
+                    disabled={!selectedPickerItem || sourceStockLoading || Number(pickerQty) <= 0 || pickerQtyExceedsStock}
                     className="mt-6 h-[42px] rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     Add
@@ -922,7 +949,7 @@ export function TransferScreen() {
                               disabled={actionLoading === t.id}
                               className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand disabled:opacity-50"
                             >
-                              {actionLoading === t.id ? "Loading…" : "View items"}
+                              {actionLoading === t.id ? <LoadingSpinner label="Loading…" size="sm" /> : "View items"}
                             </button>
                           </td>
                         </tr>

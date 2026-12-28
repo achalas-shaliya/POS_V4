@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useEffect, useState } from "react";
 import { api, type CashRegister, type CashMovement, type OutletRecord } from "@/lib/api";
 
@@ -178,7 +179,7 @@ export function CashScreen() {
   return (
     <div className="space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
 
-      {loading && <p className="text-sm text-muted">Loading cash registry...</p>}
+      {loading && <div className="max-w-3xl"><LoadingSkeleton variant="cards" rows={3} /></div>}
       {error && <p className="text-sm font-medium text-rose-600">{error}</p>}
       {message && <p className="text-sm font-medium text-emerald-700">{message}</p>}
 

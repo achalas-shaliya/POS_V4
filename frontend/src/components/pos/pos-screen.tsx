@@ -8,6 +8,7 @@ import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { PaymentModal } from "./payment-modal";
 import { ReceiptModal } from "./receipt-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 
 type Product = {
   id: string;
@@ -85,6 +86,7 @@ export function PosScreen() {
   const [customerPhone, setCustomerPhone] = useState("");
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
+  const [productsLoading, setProductsLoading] = useState(true);
   const [screenError, setScreenError] = useState<string | null>(null);
   // Tier picker
   const [tierPickerProduct, setTierPickerProduct] = useState<Product | null>(null);
@@ -166,17 +168,29 @@ export function PosScreen() {
   }, [sessionKey]);
 
   useEffect(() => {
+    let active = true;
     const loadStock = async () => {
-      if (!selectedOutletId || !sessionKey) return;
+      if (!selectedOutletId || !sessionKey) {
+        setProducts([]);
+        setProductsLoading(false);
+        return;
+      }
 
+      setProductsLoading(true);
+      setProducts([]);
+      setScreenError(null);
       try {
-        setProducts(await loadPosProducts(selectedOutletId, query));
+        const loadedProducts = await loadPosProducts(selectedOutletId, query);
+        if (active) setProducts(loadedProducts);
       } catch (err) {
-        setScreenError(err instanceof Error ? err.message : "Failed to load stock");
+        if (active) setScreenError(err instanceof Error ? err.message : "Failed to load items");
+      } finally {
+        if (active) setProductsLoading(false);
       }
     };
 
     void loadStock();
+    return () => { active = false; };
   }, [query, selectedOutletId, sessionKey]);
 
   const filteredProducts = useMemo(() => {
@@ -344,7 +358,12 @@ export function PosScreen() {
 
   const refreshStock = async () => {
     if (!selectedOutletId) return;
-    setProducts(await loadPosProducts(selectedOutletId, query));
+    setProductsLoading(true);
+    try {
+      setProducts(await loadPosProducts(selectedOutletId, query));
+    } finally {
+      setProductsLoading(false);
+    }
   };
 
   const resolveCustomerId = async () => {
@@ -524,14 +543,18 @@ export function PosScreen() {
             </div>
           </div>
 
-          {loading ? <p className="mt-4 text-sm text-muted xl:shrink-0">Loading outlet stock...</p> : null}
+          {loading ? <div className="mt-4 max-w-48 xl:shrink-0"><LoadingSkeleton variant="text" rows={1} /></div> : null}
           {screenError ? <p className="mt-4 text-sm font-medium text-rose-600 xl:shrink-0">{screenError}</p> : null}
           {successMessage ? <p className="mt-4 text-sm font-medium text-emerald-700 xl:shrink-0">{successMessage}</p> : null}
 
           {/* Scrollable product grid */}
           <div className="mt-5 xl:flex-1 xl:overflow-y-auto xl:pr-1">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-            {filteredProducts.map((product) => (
+            {productsLoading ? (
+              <LoadingSkeleton variant="cards" rows={4} className="col-span-full" />
+            ) : filteredProducts.length === 0 ? (
+              <p className="col-span-full py-8 text-center text-sm text-muted">No items found.</p>
+            ) : filteredProducts.map((product) => (
               <button
                 key={product.id}
                 type="button"

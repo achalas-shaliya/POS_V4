@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
@@ -188,7 +189,7 @@ export function OverviewScreen() {
         </p>
       </div>
 
-      {loading && <p className="text-sm text-muted">Loading overview…</p>}
+      {loading && <div className="max-w-4xl"><LoadingSkeleton variant="cards" rows={4} /></div>}
       {error   && <p className="text-sm font-medium text-rose-600">{error}</p>}
 
       {/* ── KPI cards ── */}

@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { PaymentModal } from "../pos/payment-modal";
 import { RepairReceiptModal } from "./repair-receipt-modal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -535,7 +536,7 @@ export function RepairScreen() {
         </div>
       </div>
 
-      {loading ? <p className="text-sm text-muted">Loading repair workspace...</p> : null}
+      {loading ? <div className="max-w-3xl"><LoadingSkeleton variant="cards" rows={3} /></div> : null}
       {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
       {message ? <p className="text-sm font-medium text-emerald-700">{message}</p> : null}
 

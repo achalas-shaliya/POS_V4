@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, type CustomerRecord } from "@/lib/api";
 
@@ -89,7 +90,7 @@ export function CustomersScreen() {
           </div>
 
           {loading ? (
-            <p className="py-8 text-center text-sm text-muted">Loading…</p>
+            <div className="py-8"><LoadingSkeleton variant="table" rows={5} /></div>
           ) : customers.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted">No customers found.</p>
           ) : (

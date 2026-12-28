@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { api, type SaleReceipt } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -130,7 +131,7 @@ export function CreditScreen() {
             <option value="all">All credit sales</option>
           </select>
         </div>
-        {loading ? <p className="text-sm text-muted">Loading…</p> : sales.length === 0 ? <p className="text-sm text-muted">No credit sales found.</p> : (
+        {loading ? <div className="p-4"><LoadingSkeleton variant="table" rows={5} /></div> : sales.length === 0 ? <p className="text-sm text-muted">No credit sales found.</p> : (
           <div className="space-y-2">
             {sales.map((sale) => {
               const balance = Number(sale.creditBalance ?? 0);

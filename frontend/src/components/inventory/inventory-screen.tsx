@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import {
@@ -829,7 +830,7 @@ export function InventoryScreen() {
 
   return (
     <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
-      {loading ? <p className="text-sm text-muted">Loading inventory workspace...</p> : null}
+      {loading ? <div className="max-w-56"><LoadingSkeleton variant="text" rows={1} /></div> : null}
       {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
       {message ? <p className="text-sm font-medium text-emerald-700">{message}</p> : null}
 
@@ -910,7 +911,7 @@ export function InventoryScreen() {
                 <h3 className="mt-1 text-xl font-bold">Shop-wise remaining return stock</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   {returnStockLoading ? (
-                    <p className="p-6 text-sm text-muted">Loading return stock...</p>
+                    <div className="p-6"><LoadingSkeleton variant="table" rows={4} /></div>
                   ) : returnStockRows.length === 0 ? (
                     <p className="p-6 text-sm text-muted">No return stock records found.</p>
                   ) : (
@@ -950,7 +951,7 @@ export function InventoryScreen() {
                 <h3 className="mt-1 text-xl font-bold">Items returned to supplier</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   {returnStockLoading ? (
-                    <p className="p-6 text-sm text-muted">Loading supplier returns...</p>
+                    <div className="p-6"><LoadingSkeleton variant="table" rows={4} /></div>
                   ) : supplierReturns.length === 0 ? (
                     <p className="p-6 text-sm text-muted">No supplier returns recorded yet.</p>
                   ) : (
@@ -1101,7 +1102,19 @@ export function InventoryScreen() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line bg-white">
-                      {pagedRows.map((row) => {
+                      {loading ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
+                            <LoadingSkeleton variant="table" rows={5} />
+                          </td>
+                        </tr>
+                      ) : pagedRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
+                            No stock items found.
+                          </td>
+                        </tr>
+                      ) : pagedRows.map((row) => {
                         const outOfStock = row.quantity <= 0;
                         const lowStock = row.quantity > 0 && row.quantity <= row.minQuantity;
                         return (
@@ -1335,7 +1348,7 @@ export function InventoryScreen() {
                         </div>
                       </div>
                       {tiersLoading ? (
-                        <p className="text-xs text-muted">Loading…</p>
+                        <LoadingSkeleton variant="list" rows={2} className="max-w-xs" />
                       ) : (
                         <>
                           {(() => {
@@ -1668,7 +1681,9 @@ export function InventoryScreen() {
             </button>
           </div>
           <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-            {items.some((item) => item.type === "SERVICE") ? (
+            {loading ? (
+              <div className="p-5"><LoadingSkeleton variant="table" rows={4} /></div>
+            ) : items.some((item) => item.type === "SERVICE") ? (
               <table className="min-w-full divide-y divide-line text-sm">
                 <thead className="bg-surface text-left text-muted">
                   <tr>
@@ -1744,7 +1759,9 @@ export function InventoryScreen() {
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">All categories</p>
               <h3 className="mt-1 text-xl font-bold xl:shrink-0">Category list</h3>
               <div className="mt-4 space-y-2 xl:flex-1 xl:overflow-y-auto xl:pr-1">
-                {categories.length === 0 ? (
+                {loading ? (
+                  <LoadingSkeleton variant="list" rows={4} className="rounded-xl border border-dashed border-line bg-surface p-4" />
+                ) : categories.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No categories yet.</p>
                 ) : categories.map((cat) => (
                   <div key={cat.id} className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm">
@@ -1797,7 +1814,9 @@ export function InventoryScreen() {
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">All brands</p>
               <h3 className="mt-1 text-xl font-bold xl:shrink-0">Brand list</h3>
               <div className="mt-4 space-y-2 xl:flex-1 xl:overflow-y-auto xl:pr-1">
-                {brands.length === 0 ? (
+                {loading ? (
+                  <LoadingSkeleton variant="list" rows={4} className="rounded-xl border border-dashed border-line bg-surface p-4" />
+                ) : brands.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No brands yet.</p>
                 ) : brands.map((brand) => (
                   <div key={brand.id} className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm">
@@ -1893,7 +1912,11 @@ export function InventoryScreen() {
                       <BarcodeIconButton onClick={() => { setCameraScannerTarget("restock-item"); setCameraScannerOpen(true); }} label="Scan restock item barcode" />
                     </div>
                   </div>
-                  {addItemOpen && (() => {
+                  {addItemOpen && loading ? (
+                    <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white p-2 shadow-lg">
+                      <LoadingSkeleton variant="list" rows={3} />
+                    </div>
+                  ) : addItemOpen && (() => {
                     const q = addItemSearch.trim().toLowerCase();
                     const stockItems = items.filter((item) => item.type !== "SERVICE");
                     const filtered = q
@@ -1974,7 +1997,7 @@ export function InventoryScreen() {
                       placeholder="Unit cost (optional)"
                       className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none" />
                     {loadingTiers ? (
-                      <p className="text-xs text-muted">Loading tiers…</p>
+                      <LoadingSkeleton variant="list" rows={2} className="max-w-xs" />
                     ) : (
                       <>
                         <select value={addTierMode} onChange={(e) => { setAddTierMode(e.target.value as "none" | "existing" | "new"); setAddExistingTierId(""); }}

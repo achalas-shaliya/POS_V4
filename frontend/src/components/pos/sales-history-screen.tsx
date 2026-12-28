@@ -1,5 +1,6 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api, type OutletRecord, type RepairJobDetail, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt, type ThirdPartyBillRecord } from "@/lib/api";
@@ -330,7 +331,7 @@ export function SalesHistoryScreen() {
         {/* Table */}
         <div className="card flex min-h-0 flex-1 flex-col overflow-hidden p-0">
           {loading ? (
-            <p className="p-6 text-sm text-muted">Loading history…</p>
+            <div className="p-6"><LoadingSkeleton variant="table" rows={5} /></div>
           ) : (
             <div className="flex-1 overflow-x-auto overflow-y-auto">
               <table className="w-full text-sm">
@@ -476,7 +477,7 @@ export function SalesHistoryScreen() {
             {!selectedRepairId ? (
               <p className="text-sm text-muted">Select a repair bill to view and void its payments.</p>
             ) : repairDetailLoading ? (
-              <p className="text-sm text-muted">Loading repair payments…</p>
+              <LoadingSkeleton variant="list" rows={3} />
             ) : repairSummary && repairDetail ? (
               <>
                 <div className="flex items-start justify-between gap-2">
@@ -573,7 +574,7 @@ export function SalesHistoryScreen() {
         ) : selectedId ? (
           <div className="card space-y-4 p-5">
             {detailLoading ? (
-              <p className="text-sm text-muted">Loading…</p>
+              <LoadingSkeleton variant="list" rows={3} />
             ) : detail ? (
               <>
                 {/* Header */}
