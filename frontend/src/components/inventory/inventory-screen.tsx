@@ -7,10 +7,10 @@ import {
   api,
   type BrandRecord,
   type CategoryRecord,
+  type InventoryStockRow,
   type ItemRecord,
   type OutletRecord,
   type ReturnStockRow,
-  type StockRow,
   type SupplierReturnRecord,
   type WarehouseRecord,
 } from "@/lib/api";
@@ -106,46 +106,24 @@ const EMPTY_CREATE_BRAND_FORM: CreateBrandForm = {
   description: "",
 };
 
-type TableRow = {
-  id: string;
-  itemId: string;
-  sku: string;
-  barcode: string | null;
-  name: string;
-  category: string;
-  locationType: "WAREHOUSE" | "OUTLET";
-  locationId: string;
-  locationName: string;
-  quantity: number;
-  minQuantity: number;
-};
-
-const toTableRow = (
-  row: StockRow,
-  locationType: "WAREHOUSE" | "OUTLET",
-  locationId: string,
-  locationName: string,
-): TableRow => ({
-  id: row.id,
-  itemId: row.item.id,
-  sku: row.item.sku,
-  barcode: row.item.barcode ?? null,
-  name: row.item.name,
-  category: row.item.category?.name ?? "General",
-  locationType,
-  locationId,
-  locationName,
-  quantity: row.quantity,
-  minQuantity: row.minQuantity,
-});
+type TableRow = InventoryStockRow;
 
 const PAGE_SIZE = 15;
+const STOCK_SUGGESTION_LIMIT = 8;
 
 export function InventoryScreen() {
   const session = api.getSession();
   const [search, setSearch] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
   const [rows, setRows] = useState<TableRow[]>([]);
+  const [stockTotal, setStockTotal] = useState(0);
+  const [stockTotalUnits, setStockTotalUnits] = useState(0);
+  const [stockLowCount, setStockLowCount] = useState(0);
+  const [stockLoading, setStockLoading] = useState(false);
+  const [stockReady, setStockReady] = useState(false);
+  const [stockRefreshKey, setStockRefreshKey] = useState(0);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const [lowStockSuggestions, setLowStockSuggestions] = useState<TableRow[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
   const [outlets, setOutlets] = useState<OutletRecord[]>([]);
   const [items, setItems] = useState<ItemRecord[]>([]);
@@ -155,6 +133,8 @@ export function InventoryScreen() {
   const [creatingItem, setCreatingItem] = useState(false);
   // Edit item
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingStockRows, setEditingStockRows] = useState<TableRow[]>([]);
+  const [editingStockLoading, setEditingStockLoading] = useState(false);
   const [editItemForm, setEditItemForm] = useState<CreateItemForm>(EMPTY_CREATE_ITEM_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
   // Tier management (for edit item panel)
@@ -185,6 +165,7 @@ export function InventoryScreen() {
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [cameraScannerTarget, setCameraScannerTarget] = useState<"stock" | "edit-barcode" | "create-barcode" | "modal-barcode" | "restock-item">("stock");
   const stockSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const editStockRequestId = useRef(0);
 
   const [returnStockRows, setReturnStockRows] = useState<ReturnStockRow[]>([]);
   const [supplierReturns, setSupplierReturns] = useState<SupplierReturnRecord[]>([]);
@@ -253,50 +234,6 @@ export function InventoryScreen() {
     onScan: handleBarcodeScan,
   });
 
-  const loadStock = async (warehouseData: WarehouseRecord[], outletData: OutletRecord[]) => {
-    const pageSize = 500;
-
-    const warehouseStockResponses = await Promise.all(
-      warehouseData.map(async (warehouse) => {
-        const rows: StockRow[] = [];
-        let page = 1;
-        let total = 0;
-        do {
-          const response = await api.getWarehouseStock(warehouse.id, { page, limit: pageSize });
-          rows.push(...response.data);
-          total = response.meta?.total ?? rows.length;
-          page += 1;
-        } while (rows.length < total);
-        return { warehouse, rows };
-      }),
-    );
-
-    const outletStockResponses = await Promise.all(
-      outletData.map(async (outlet) => {
-        const rows: StockRow[] = [];
-        let page = 1;
-        let total = 0;
-        do {
-          const response = await api.getOutletStock(outlet.id, { page, limit: pageSize });
-          rows.push(...response.data);
-          total = response.meta?.total ?? rows.length;
-          page += 1;
-        } while (rows.length < total);
-        return { outlet, rows };
-      }),
-    );
-
-    const nextRows = [
-      ...warehouseStockResponses.flatMap(({ warehouse, rows }) =>
-        rows.map((row) => toTableRow(row, "WAREHOUSE", warehouse.id, warehouse.name)),
-      ),
-      ...outletStockResponses.flatMap(({ outlet, rows }) =>
-        rows.map((row) => toTableRow(row, "OUTLET", outlet.id, outlet.name)),
-      ),
-    ];
-    setRows(nextRows);
-  };
-
   const loadAllItems = async (): Promise<ItemRecord[]> => {
     const pageSize = 500;
     const allItems: ItemRecord[] = [];
@@ -359,7 +296,7 @@ export function InventoryScreen() {
           brandId: current.brandId || brandData[0]?.id || "",
         }));
 
-        await loadStock(warehouseData, outletData);
+        setStockReady(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load inventory data");
       } finally {
@@ -371,28 +308,69 @@ export function InventoryScreen() {
   }, [sessionKey]);
 
   useEffect(() => {
+    if (!stockReady) return;
+    let active = true;
+    const [locationType, locationId] = warehouseFilter === "ALL" ? ["", ""] : warehouseFilter.split(":");
+    const loadPage = async () => {
+      setStockLoading(true);
+      setStockError(null);
+      try {
+        const response = await api.getInventoryStock({
+          page: tablePage,
+          limit: PAGE_SIZE,
+          search: normalizedSearch || undefined,
+          lowStockOnly,
+          locationType: locationType === "WAREHOUSE" || locationType === "OUTLET" ? locationType : undefined,
+          locationId: locationId || undefined,
+        });
+        if (!active) return;
+        setRows(response.data);
+        setStockTotal(response.meta?.total ?? response.data.length);
+        setStockTotalUnits(response.meta?.totalUnits ?? 0);
+        setStockLowCount(response.meta?.lowStockCount ?? 0);
+        const lastPage = Math.max(1, response.meta?.totalPages ?? 1);
+        if (tablePage > lastPage) setTablePage(lastPage);
+      } catch (err) {
+        if (active) {
+          setRows([]);
+          setStockTotal(0);
+          setStockTotalUnits(0);
+          setStockLowCount(0);
+          setStockError(err instanceof Error ? err.message : "Failed to load stock");
+        }
+      } finally {
+        if (active) setStockLoading(false);
+      }
+    };
+    void loadPage();
+    return () => { active = false; };
+  }, [stockReady, stockRefreshKey, tablePage, normalizedSearch, warehouseFilter, lowStockOnly]);
+
+  useEffect(() => {
+    if (!stockReady) return;
+    let active = true;
+    api.getInventoryStock({ page: 1, limit: STOCK_SUGGESTION_LIMIT, lowStockOnly: true })
+      .then((response) => {
+        if (active) setLowStockSuggestions(response.data);
+      })
+      .catch((err) => {
+        if (active) {
+          setLowStockSuggestions([]);
+          setError(err instanceof Error ? err.message : "Failed to load low-stock suggestions");
+        }
+      });
+    return () => { active = false; };
+  }, [stockReady, stockRefreshKey]);
+
+  useEffect(() => {
     if (!sessionKey) return;
     void loadReturnStockViews();
   }, [sessionKey, loadReturnStockViews]);
 
-  const filteredRows = rows.filter((row) => {
-    const matchesWarehouse = warehouseFilter === "ALL" || row.locationName === warehouseFilter;
-    const matchesSearch =
-      normalizedSearch.length === 0 ||
-      row.name.toLowerCase().includes(normalizedSearch) ||
-      row.sku.toLowerCase().includes(normalizedSearch) ||
-      row.category.toLowerCase().includes(normalizedSearch) ||
-      row.locationName.toLowerCase().includes(normalizedSearch);
-    const matchesLowStock = !lowStockOnly || row.quantity <= row.minQuantity;
-
-    return matchesWarehouse && matchesSearch && matchesLowStock;
-  });
-
-  const lowStockCount = filteredRows.filter((row) => row.quantity <= row.minQuantity).length;
-  const totalUnits = filteredRows.reduce((sum, row) => sum + row.quantity, 0);
-
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
-  const pagedRows = filteredRows.slice((tablePage - 1) * PAGE_SIZE, tablePage * PAGE_SIZE);
+  const lowStockCount = stockLowCount;
+  const totalUnits = stockTotalUnits;
+  const totalPages = Math.max(1, Math.ceil(stockTotal / PAGE_SIZE));
+  const pagedRows = rows;
 
   // Reset to page 1 whenever filters change
   useEffect(() => { setTablePage(1); }, [normalizedSearch, warehouseFilter, lowStockOnly]);
@@ -461,7 +439,8 @@ export function InventoryScreen() {
       setCreateMinValues({});
 
       setItems(itemRows);
-      await loadStock(warehouseData, outletData);
+      setStockRefreshKey((key) => key + 1);
+      setTablePage(1);
       setMessage(`Item ${created.name} created.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create item");
@@ -549,9 +528,26 @@ export function InventoryScreen() {
       categoryId: item.category?.id ?? "",
       brandId: item.brand?.id ?? "",
     });
-    const initMin: Record<string, string> = {};
-    rows.filter((r) => r.itemId === item.id).forEach((r) => { initMin[r.id] = String(r.minQuantity); });
-    setMinValues(initMin);
+    setEditingStockRows([]);
+    setMinValues({});
+    setEditingStockLoading(true);
+    const requestId = ++editStockRequestId.current;
+    api.getInventoryStock({ page: 1, limit: 500, itemId: item.id })
+      .then((response) => {
+        if (editStockRequestId.current !== requestId) return;
+        setEditingStockRows(response.data);
+        const initMin: Record<string, string> = {};
+        response.data.forEach((row) => { initMin[row.id] = String(row.minQuantity); });
+        setMinValues(initMin);
+      })
+      .catch((err) => {
+        if (editStockRequestId.current === requestId) {
+          setError(err instanceof Error ? err.message : "Failed to load item stock thresholds");
+        }
+      })
+      .finally(() => {
+        if (editStockRequestId.current === requestId) setEditingStockLoading(false);
+      });
     setActiveTab("stock");
   };
 
@@ -579,7 +575,7 @@ export function InventoryScreen() {
         brandId: editItemForm.brandId || undefined,
       });
       // Save any changed min-stock values
-      const itemRows = rows.filter((r) => r.itemId === editingItemId);
+      const itemRows = editingStockRows.filter((r) => r.itemId === editingItemId);
       await Promise.all(
         itemRows
           .filter((r) => minValues[r.id] !== undefined && minValues[r.id] !== String(r.minQuantity))
@@ -590,13 +586,9 @@ export function InventoryScreen() {
             }
           })
       );
-      const [itemData, warehouseData, outletData] = await Promise.all([
-        loadAllItems(),
-        api.listWarehouses(),
-        api.listOutlets(),
-      ]);
+      const itemData = await loadAllItems();
       setItems(itemData);
-      await loadStock(warehouseData, outletData);
+      setStockRefreshKey((key) => key + 1);
       setMessage(`Item "${editItemForm.name}" updated.`);
       setEditingItemId(null);
     } catch (err) {
@@ -753,8 +745,7 @@ export function InventoryScreen() {
       }
       if (successCount > 0) {
         setBulkLines([]);
-        const [wh, ol] = await Promise.all([api.listWarehouses(), api.listOutlets()]);
-        await loadStock(wh, ol);
+        setStockRefreshKey((key) => key + 1);
         setMessage(`Batch complete: ${successCount} item${successCount !== 1 ? "s" : ""} processed.${errors.length ? ` ${errors.length} failed.` : ""}`);
       }
       if (errors.length > 0 && successCount === 0) setError(errors.join(" · "));
@@ -805,7 +796,7 @@ export function InventoryScreen() {
       ]);
       setWarehouses(warehouseData);
       setOutlets(outletData);
-      await loadStock(warehouseData, outletData);
+      setStockRefreshKey((key) => key + 1);
       await loadReturnStockViews();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to return item to supplier");
@@ -868,7 +859,7 @@ export function InventoryScreen() {
             onClick={() => setActiveTab("stock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "stock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Stock {rows.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{rows.length}</span>}
+            Stock {stockTotal > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{stockTotal}</span>}
           </button>
           <button
             type="button"
@@ -1071,7 +1062,8 @@ export function InventoryScreen() {
                   </div>
                   <select value={warehouseFilter} onChange={(event) => setWarehouseFilter(event.target.value)} className="rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm outline-none">
                     <option value="ALL">All locations</option>
-                    {[...warehouses, ...outlets].map((location) => <option key={location.id} value={location.name}>{location.name}</option>)}
+                    {warehouses.map((location) => <option key={`WAREHOUSE-${location.id}`} value={`WAREHOUSE:${location.id}`}>{location.name}</option>)}
+                    {outlets.map((location) => <option key={`OUTLET-${location.id}`} value={`OUTLET:${location.id}`}>{location.name}</option>)}
                   </select>
                   <button
                     type="button"
@@ -1086,6 +1078,8 @@ export function InventoryScreen() {
                   </button>
                 </div>
               </div>
+
+              {stockError && <p className="mt-3 text-sm font-medium text-rose-600">{stockError}</p>}
 
               <div className="mt-5 xl:flex-1 xl:min-h-0 overflow-hidden rounded-[24px] border border-line">
                 <div className="overflow-x-auto xl:h-full xl:overflow-y-auto">
@@ -1102,7 +1096,7 @@ export function InventoryScreen() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line bg-white">
-                      {loading ? (
+                      {loading || stockLoading ? (
                         <tr>
                           <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
                             <LoadingSkeleton variant="table" rows={5} />
@@ -1312,7 +1306,10 @@ export function InventoryScreen() {
                     </div>
                     {/* Min stock thresholds per location */}
                     {(() => {
-                      const itemRows = rows.filter((r) => r.itemId === editingItemId);
+                      const itemRows = editingStockRows.filter((r) => r.itemId === editingItemId);
+                      if (editingStockLoading) {
+                        return <p className="text-xs text-muted">Loading stock thresholds...</p>;
+                      }
                       if (editItemForm.type === "SERVICE" || itemRows.length === 0) return null;
                       return (
                         <div className="rounded-xl border border-line bg-surface p-3">
@@ -1441,9 +1438,9 @@ export function InventoryScreen() {
                     </div>
                     )}
 
-                    <button type="button" onClick={handleItemUpdate} disabled={savingEdit}
+                    <button type="button" onClick={handleItemUpdate} disabled={savingEdit || editingStockLoading}
                       className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted">
-                      {savingEdit ? "Saving…" : "Save changes"}
+                      {savingEdit ? "Saving…" : editingStockLoading ? "Loading stock…" : "Save changes"}
                     </button>
                     <button type="button" onClick={() => setEditingItemId(null)}
                       className="btn-secondary w-full">
@@ -2071,11 +2068,11 @@ export function InventoryScreen() {
               </div>
 
               {/* Low-stock quick-add reference */}
-              {bulkLines.length === 0 && rows.filter((r) => r.quantity <= r.minQuantity).length > 0 && (
+              {bulkLines.length === 0 && lowStockSuggestions.length > 0 && (
                 <div className="mt-4 xl:shrink-0">
                   <p className="text-xs font-medium text-muted mb-2">Quick-add low-stock items:</p>
                   <div className="flex flex-wrap gap-2">
-                    {rows.filter((r) => r.quantity <= r.minQuantity).slice(0, 8).map((r) => (
+                    {lowStockSuggestions.map((r) => (
                       <button key={`${r.locationType}-${r.id}`} type="button"
                         onClick={() => addLowStockToBatch(r)}
                         className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100">

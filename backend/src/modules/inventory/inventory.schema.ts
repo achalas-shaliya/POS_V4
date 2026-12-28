@@ -164,6 +164,12 @@ export const stockFilterSchema = paginationSchema.extend({
   lowStockOnly: z.coerce.boolean().optional(),
 });
 
+export const inventoryStockSchema = stockFilterSchema.extend({
+  locationType: z.enum(['WAREHOUSE', 'OUTLET']).optional(),
+  locationId: z.string().uuid().optional(),
+  itemId: z.string().uuid().optional(),
+});
+
 // ---------------------------------------------------------------------------
 // Inferred types
 // ---------------------------------------------------------------------------
@@ -182,5 +188,6 @@ export type AdjustStockInput = z.infer<typeof adjustStockSchema>;
 export type SetMinStockInput = z.infer<typeof setMinStockSchema>;
 export type ListMovementsInput = z.infer<typeof listMovementsSchema>;
 export type StockFilterInput = z.infer<typeof stockFilterSchema>;
+export type InventoryStockInput = z.infer<typeof inventoryStockSchema>;
 export type CreatePriceTierInput = z.infer<typeof createPriceTierSchema>;
 export type UpdatePriceTierInput = z.infer<typeof updatePriceTierSchema>;

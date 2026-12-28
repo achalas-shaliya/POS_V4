@@ -20,6 +20,8 @@ type ApiEnvelope<T> = {
     page: number;
     limit: number;
     totalPages: number;
+    totalUnits?: number;
+    lowStockCount?: number;
   };
 };
 
@@ -172,6 +174,20 @@ export type StockRow = {
   item: ItemRecord;
   warehouse?: WarehouseRecord;
   outlet?: OutletRecord;
+};
+
+export type InventoryStockRow = {
+  id: string;
+  itemId: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  category: string;
+  locationType: "WAREHOUSE" | "OUTLET";
+  locationId: string;
+  locationName: string;
+  quantity: number;
+  minQuantity: number;
 };
 
 export type CustomerRecord = {
@@ -906,6 +922,15 @@ export const api = {
     requestPaginated<StockRow>(`/inventory/warehouses/${id}/stock`, { page: 1, limit: 100, ...params }),
   getOutletStock: (id: string, params?: { page?: number; limit?: number; search?: string; lowStockOnly?: boolean }) =>
     requestPaginated<StockRow>(`/inventory/outlets/${id}/stock`, { page: 1, limit: 100, ...params }),
+  getInventoryStock: (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    lowStockOnly?: boolean;
+    locationType?: "WAREHOUSE" | "OUTLET";
+    locationId?: string;
+    itemId?: string;
+  }) => requestPaginated<InventoryStockRow>("/inventory/stock", { page: 1, limit: 100, ...params }),
 
   purchaseStock: (payload: {
     warehouseId: string;
