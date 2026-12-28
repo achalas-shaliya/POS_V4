@@ -1,6 +1,9 @@
 name: Build frontend deployment artifact
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       deploy:
@@ -69,13 +72,13 @@ jobs:
           retention-days: 7
 
       - name: Install SSH password support
-        if: ${{ inputs.deploy }}
+        if: ${{ github.event_name == 'push' || inputs.deploy }}
         run: |
           sudo apt-get update
           sudo apt-get install -y sshpass
 
       - name: Configure SSH host verification
-        if: ${{ inputs.deploy }}
+        if: ${{ github.event_name == 'push' || inputs.deploy }}
         env:
           DEPLOY_SSH_KNOWN_HOSTS: ${{ secrets.DEPLOY_SSH_KNOWN_HOSTS }}
           SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
@@ -94,7 +97,7 @@ jobs:
           chmod 600 "$HOME/.ssh/known_hosts"
 
       - name: Upload deployment archive
-        if: ${{ inputs.deploy }}
+        if: ${{ github.event_name == 'push' || inputs.deploy }}
         env:
           SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
         run: |
@@ -103,7 +106,7 @@ jobs:
             "sagaramo@sg4.hglk.link:.pos-frontend-upload-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.tar.gz"
 
       - name: Activate release and request cPanel restart
-        if: ${{ inputs.deploy }}
+        if: ${{ github.event_name == 'push' || inputs.deploy }}
         env:
           SSHPASS: ${{ secrets.DEPLOY_SSH_PASSWORD }}
         run: |
