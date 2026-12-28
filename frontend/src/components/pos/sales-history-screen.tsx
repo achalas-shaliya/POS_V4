@@ -302,27 +302,37 @@ export function SalesHistoryScreen() {
             <select
               value={outletId}
               onChange={(e) => { setOutletId(e.target.value); setPage(1); }}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none col-span-2 sm:col-span-1"
+              className="col-span-2 h-10 self-end rounded-xl border border-line bg-surface px-3 text-sm outline-none sm:col-span-1"
             >
               <option value="">All outlets</option>
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
             </select>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none"
-              placeholder="From"
-            />
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => { setToDate(e.target.value); setPage(1); }}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none"
-              placeholder="To"
-            />
+            <fieldset aria-label="Bill date range" className="col-span-2 min-w-0 space-y-1.5 sm:col-span-3">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="min-w-0 space-y-1 text-xs font-medium text-muted">
+                  <span className="block">From date</span>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+                    aria-label="Bill date from"
+                    className="h-10 w-full min-w-0 rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none"
+                  />
+                </label>
+                <label className="min-w-0 space-y-1 text-xs font-medium text-muted">
+                  <span className="block">To date</span>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+                    aria-label="Bill date to"
+                    className="h-10 w-full min-w-0 rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none"
+                  />
+                </label>
+              </div>
+            </fieldset>
           </div>
         </div>
 

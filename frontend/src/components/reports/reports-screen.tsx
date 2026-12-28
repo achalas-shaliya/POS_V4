@@ -1,7 +1,7 @@
 ﻿"use client";
 
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import {
   BarChart3,
   Bell,
@@ -661,7 +661,7 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
                         {Object.entries(grouped).map(([key, rows]) => {
                           const [locType, , locName] = key.split("::");
                           return (
-                            <>
+                            <Fragment key={key}>
                               <tr key={`hdr-${key}`} className="bg-surface">
                                 <td colSpan={6} className="px-4 py-2">
                                   <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${locType === "OUTLET" ? "bg-sky-100 text-sky-700" : "bg-purple-100 text-purple-700"}`}>
@@ -690,7 +690,7 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
                                   <td className="w-32 px-4 py-3 font-semibold text-emerald-700">{money(r.stockValue)}</td>
                                 </tr>
                               ))}
-                            </>
+                            </Fragment>
                           );
                         })}
                       </tbody>
