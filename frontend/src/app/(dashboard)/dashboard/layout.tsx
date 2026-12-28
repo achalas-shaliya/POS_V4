@@ -19,11 +19,31 @@ const NAV_ITEMS = [
   { href: "/dashboard/inventory", label: "Inventory", permission: "inventory:read" },
   { href: "/dashboard/customers", label: "Customers", permission: "sales:read" },
   { href: "/dashboard/transfers", label: "Transfers", permission: "transfers:read" },
-  { href: "/dashboard/returns", label: "Returns", permission: "returns:read" },
+  { href: "/dashboard/returns", label: "Returns & Warranty", permission: "returns:read" },
   { href: "/dashboard/cash", label: "Cash", permission: "cash:read" },
   { href: "/dashboard/reports", label: "Reports", permission: "reports:read" },
   { href: "/dashboard/admin", label: "Admin", permission: "users:read" },
 ];
+
+type NavGroup = {
+  label: string;
+  hrefs: readonly string[];
+};
+
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    label: "Operations",
+    hrefs: ["/dashboard", "/dashboard/sales", "/dashboard/third-party-bills", "/dashboard/repairs", "/dashboard/print-queue"],
+  },
+  {
+    label: "Review",
+    hrefs: ["/dashboard/sales-history", "/dashboard/returns", "/dashboard/credit", "/dashboard/cash"],
+  },
+  {
+    label: "Management",
+    hrefs: ["/dashboard/inventory", "/dashboard/transfers", "/dashboard/customers", "/dashboard/reports", "/dashboard/admin"],
+  },
+] as const;
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, isLoading, logout, hasPermission } = useAuth();
@@ -84,17 +104,31 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
     <>
       <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted">POS Console</p>
       <h2 className="mt-2 text-xl font-bold">Dashboard</h2>
-      <nav className="mt-6 space-y-1">
-        {visibleNav.map((item) => {
-          const isActive = pathname === item.href;
+      <nav className="mt-5 space-y-4">
+        {NAV_GROUPS.map((group) => {
+          const groupItems = visibleNav.filter((item) => group.hrefs.includes(item.href));
+          if (groupItems.length === 0) return null;
           return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`block rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-brand/10 hover:text-brand ${isActive ? "bg-brand/10 text-brand" : "text-ink"}`}
-            >
-              {item.label}
-            </Link>
+            <div key={group.label} className="border-t border-line/80 pt-3 first:border-t-0 first:pt-0">
+              <p className="mb-2 flex items-center gap-2 px-3 text-[11px] font-bold uppercase tracking-[0.14em] text-ink">
+                <span className="h-3 w-1 rounded-full bg-brand" aria-hidden="true" />
+                {group.label}
+              </p>
+              <div className="space-y-0.5">
+                {groupItems.map((item) => {
+                  const isActive = pathname === item.href;
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      className={`block rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-brand/10 hover:text-brand ${isActive ? "bg-brand/10 text-brand" : "text-ink"}`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           );
         })}
       </nav>
@@ -150,12 +184,25 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         {sidebarCollapsed ? (
           <div className="flex h-full flex-col items-center">
             <button type="button" onClick={() => setSidebarCollapsed(false)} className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold" aria-label="Expand dashboard sidebar" title="Expand sidebar">›</button>
-            <nav className="space-y-1">
-              {visibleNav.map((item) => (
-                <Link key={item.href} href={item.href} title={item.label} className={`flex h-9 w-9 items-center justify-center rounded-lg text-xs font-bold ${pathname === item.href ? "bg-brand/10 text-brand" : "text-muted hover:bg-brand/10 hover:text-brand"}`}>
-                  {item.label.slice(0, 1)}
-                </Link>
-              ))}
+            <nav className="space-y-3">
+              {NAV_GROUPS.map((group) => {
+                const groupItems = visibleNav.filter((item) => group.hrefs.includes(item.href));
+                if (groupItems.length === 0) return null;
+                return (
+                  <div key={group.label} className="space-y-1 border-t border-line pt-2 first:border-t-0 first:pt-0">
+                    {groupItems.map((item) => (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        title={`${group.label}: ${item.label}`}
+                        className={`flex h-9 w-9 items-center justify-center rounded-lg text-xs font-bold ${pathname === item.href ? "bg-brand/10 text-brand" : "text-muted hover:bg-brand/10 hover:text-brand"}`}
+                      >
+                        {item.label.slice(0, 1)}
+                      </Link>
+                    ))}
+                  </div>
+                );
+              })}
             </nav>
           </div>
         ) : (
