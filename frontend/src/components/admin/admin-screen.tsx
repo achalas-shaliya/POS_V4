@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   Building2,
+  KeyRound,
   MessageCircle,
   Plus,
   ReceiptText,
@@ -88,6 +89,7 @@ export function AdminScreen() {
   const [totpStatus, setTotpStatus] = useState<{ enabled: boolean; enrolledAt: string | null } | null>(null);
   const [totpSetup, setTotpSetup] = useState<{ qrCode: string; secret: string; enabled: boolean } | null>(null);
   const [totpCode, setTotpCode] = useState("");
+  const [resettingTotpUserId, setResettingTotpUserId] = useState<string | null>(null);
   const [thirdPartyProviders, setThirdPartyProviders] = useState<ThirdPartyBillProvider[]>([]);
   const [thirdPartyProviderForm, setThirdPartyProviderForm] = useState({ name: "", referenceLabel: "Account / meter / customer number", defaultFee: "", sortOrder: "0", isActive: true });
   const [editingThirdPartyProviderId, setEditingThirdPartyProviderId] = useState<string | null>(null);
@@ -224,6 +226,25 @@ export function AdminScreen() {
       setMessage("Authenticator enabled for discount approval.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to enable authenticator");
+    }
+  };
+
+  const resetUserAuthenticator = async (user: UserRecord) => {
+    if (!window.confirm(`Reset Google Authenticator for ${user.fullName}? They will need to set it up again.`)) return;
+
+    try {
+      setError(null);
+      setMessage(null);
+      setResettingTotpUserId(user.id);
+      await api.resetUserTotp(user.id);
+      setUsers((current) => current.map((item) => item.id === user.id
+        ? { ...item, totpEnabled: false, totpEnrolledAt: null }
+        : item));
+      setMessage(`Google Authenticator reset for ${user.fullName}. They must set it up again.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to reset authenticator");
+    } finally {
+      setResettingTotpUserId(null);
     }
   };
 
@@ -695,12 +716,19 @@ export function AdminScreen() {
                     <tbody className="divide-y divide-line bg-white">
                       {filteredUsers.map((user) => {
                         const status = user.isActive === false ? "INACTIVE" : "ACTIVE";
+                        const elevatedRole = ["SUPER_ADMIN", "MANAGER", "DEVELOPER"].includes(user.role?.name ?? "");
+                        const canResetAuthenticator = session?.user?.accountRole === "DEVELOPER" && elevatedRole;
                         return (
                           <tr key={user.id}>
                             <td className="px-4 py-3">
                               <div>
                                 <p className="font-semibold text-ink">{user.fullName}</p>
                                 <p className="mt-1 text-xs text-muted">{user.email}</p>
+                                {canResetAuthenticator && (
+                                  <p className="mt-1 text-xs text-muted">
+                                    Google Authenticator: {user.totpEnabled ? "Enabled" : "Not enabled"}
+                                  </p>
+                                )}
                               </div>
                             </td>
                             <td className="px-4 py-3 text-muted">
@@ -720,13 +748,26 @@ export function AdminScreen() {
                               </span>
                             </td>
                             <td className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => toggleUserStatus(user)}
-                                className="rounded-xl border border-line px-3 py-2 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand"
-                              >
-                                Toggle status
-                              </button>
+                              <div className="flex flex-col items-start gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleUserStatus(user)}
+                                  className="rounded-xl border border-line px-3 py-2 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand"
+                                >
+                                  Toggle status
+                                </button>
+                                {canResetAuthenticator && (
+                                  <button
+                                    type="button"
+                                    onClick={() => resetUserAuthenticator(user)}
+                                    disabled={resettingTotpUserId !== null}
+                                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-200 px-3 py-2 text-xs font-semibold text-amber-700 transition hover:border-amber-400 disabled:opacity-50"
+                                  >
+                                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                                    {resettingTotpUserId === user.id ? "Resetting…" : "Reset authenticator"}
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         );

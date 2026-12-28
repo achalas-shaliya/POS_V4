@@ -292,6 +292,23 @@ export const getTotpStatus = async (userId: string) => {
   return { enabled: user.totpEnabled, enrolledAt: user.totpEnrolledAt };
 };
 
+export const resetUserTotp = async (userId: string) => {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, role: { select: { name: true } } },
+  });
+  if (!user) throw notFound('User');
+  if (!['SUPER_ADMIN', 'MANAGER', 'DEVELOPER'].includes(user.role.name)) {
+    throw new AppError('Authenticator reset is only available for elevated accounts', StatusCodes.FORBIDDEN);
+  }
+
+  await prisma.user.update({
+    where: { id: userId },
+    data: { totpSecret: null, totpEnabled: false, totpEnrolledAt: null },
+  });
+  return { enabled: false, enrolledAt: null };
+};
+
 export const createDiscountApproval = async (userId: string, input: VerifyTotpInput) => {
   const approvers = await prisma.user.findMany({
     where: {
@@ -443,10 +460,9 @@ export const updateDevice = async (id: string, input: UpdateDeviceInput) => {
 // ---------------------------------------------------------------------------
 // Private helper — strip passwordHash from response
 // ---------------------------------------------------------------------------
-const sanitizeUser = <T extends { passwordHash: string }>(
+const sanitizeUser = <T extends { passwordHash: string; totpSecret: string | null }>(
   user: T,
-): Omit<T, "passwordHash"> => {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { passwordHash, ...safe } = user;
+): Omit<T, "passwordHash" | "totpSecret"> => {
+  const { passwordHash, totpSecret, ...safe } = user;
   return safe;
 };

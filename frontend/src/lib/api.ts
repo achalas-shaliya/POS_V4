@@ -83,6 +83,8 @@ export type UserRecord = {
   fullName: string;
   phone?: string | null;
   isActive?: boolean;
+  totpEnabled?: boolean;
+  totpEnrolledAt?: string | null;
   role?: {
     id: string;
     name: string;
@@ -833,6 +835,8 @@ export const api = {
       isActive?: boolean;
     },
   ) => request<UserRecord>(`/auth/users/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  resetUserTotp: (id: string) =>
+    request<{ enabled: boolean; enrolledAt: string | null }>(`/auth/users/${id}/totp/reset`, { method: "POST", body: "{}" }),
 
   listRoles: () => request<Role[]>("/auth/roles"),
   listPermissions: () => request<Permission[]>("/auth/permissions"),
