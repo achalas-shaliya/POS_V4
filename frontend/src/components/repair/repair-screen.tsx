@@ -16,6 +16,7 @@ import { subscribeRepairRealtime } from "@/lib/realtime";
 import Link from "next/link";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import { ClipboardList, Plus, Search, Smartphone, Wrench } from "lucide-react";
 
 type RepairStatus = "PENDING" | "IN_PROGRESS" | "DONE" | "DELIVERED" | "CANCELLED";
 
@@ -491,7 +492,7 @@ export function RepairScreen() {
   if (!session) {
     return (
       <div className="rounded-[28px] border border-line bg-white p-8">
-        <h2 className="text-2xl font-bold">Repairs</h2>
+        <h2 className="flex items-center gap-2 text-2xl font-bold"><Wrench className="h-6 w-6 text-brand" aria-hidden="true" />Repairs</h2>
         <p className="mt-3 text-sm text-muted">Sign in first to create repair jobs and update statuses.</p>
         <Link href="/login" className="btn-primary mt-5 inline-flex">
           Go to login
@@ -508,7 +509,7 @@ export function RepairScreen() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex gap-3">
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <p className="text-xs text-muted">Open queue</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><ClipboardList className="h-4 w-4" aria-hidden="true" />Open queue</p>
             <p className="mt-0.5 text-2xl font-bold">{queueStats.open}</p>
           </div>
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
@@ -524,14 +525,14 @@ export function RepairScreen() {
             onClick={() => setActiveTab("create")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "create" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Create job
+            <span className="inline-flex items-center gap-2"><Plus className="h-4 w-4" aria-hidden="true" />Create job</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("jobs")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "jobs" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Job list {jobs.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{jobs.length}</span>}
+            <span className="inline-flex items-center gap-2"><ClipboardList className="h-4 w-4" aria-hidden="true" />Job list</span> {jobs.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{jobs.length}</span>}
           </button>
         </div>
       </div>
@@ -546,7 +547,7 @@ export function RepairScreen() {
           <div className="rounded-[28px] border border-line bg-white p-5">
             <div className="mb-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Repairs Desk</p>
-              <h2 className="mt-1 text-2xl font-bold">Create repair job</h2>
+              <h2 className="mt-1 flex items-center gap-2 text-2xl font-bold"><Wrench className="h-6 w-6 text-brand" aria-hidden="true" />Create repair job</h2>
               <p className="mt-1 text-sm text-muted">Capture customer, device, and problem details.</p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
@@ -604,7 +605,7 @@ export function RepairScreen() {
                 <p className="mt-1 text-2xl font-bold">{money(Number(form.laborCost || 0))}</p>
               </div>
               <button type="button" onClick={submitJob} disabled={submitting} className="btn-primary disabled:cursor-not-allowed disabled:bg-muted">
-                {submitting ? "Creating..." : "Create repair job"}
+                <span className="inline-flex items-center gap-2">{submitting ? null : <Plus className="h-4 w-4" aria-hidden="true" />}{submitting ? "Creating..." : "Create repair job"}</span>
               </button>
             </div>
           </div>
@@ -621,7 +622,7 @@ export function RepairScreen() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Job list</p>
-                  <h3 className="mt-1 text-xl font-bold">Repair queue</h3>
+                  <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><ClipboardList className="h-5 w-5 text-brand" aria-hidden="true" />Repair queue</h3>
                 </div>
                 <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as RepairStatus | "ALL")} className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none">
                   <option value="ALL">All</option>
@@ -637,8 +638,9 @@ export function RepairScreen() {
                   value={jobSearch}
                   onChange={(e) => setJobSearch(e.target.value)}
                   placeholder="Search job no., customer, phone, outlet, technician, or scan job barcode…"
-                  className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring"
+                  className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-10 pr-11 text-sm outline-none ring-brand/30 transition focus:ring"
                 />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
                 <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
                   <BarcodeIconButton onClick={() => { setCameraScannerTarget("job"); setCameraScannerOpen(true); }} label="Scan repair job barcode" />
                 </div>
@@ -792,7 +794,7 @@ export function RepairScreen() {
                 </div>
 
                 <div className="mt-5 rounded-[24px] border border-line bg-surface p-4">
-                  <p className="text-sm font-semibold">Add parts used</p>
+                  <p className="flex items-center gap-2 text-sm font-semibold"><Smartphone className="h-4 w-4 text-brand" aria-hidden="true" />Add parts used</p>
                   <div className="mt-3 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_100px_auto]">
                     <div ref={partComboRef} className="relative min-w-0">
                       <span className="mb-1 block text-sm font-medium">Part</span>
@@ -854,7 +856,7 @@ export function RepairScreen() {
                       <span className="mb-1 block text-sm font-medium">Qty</span>
                       <input value={partQuantity} onChange={(event) => setPartQuantity(event.target.value)} className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none" inputMode="numeric" />
                     </label>
-                    <button type="button" onClick={addPartToSelectedJob} className="btn-secondary h-11 whitespace-nowrap">Add to job</button>
+                    <button type="button" onClick={addPartToSelectedJob} className="inline-flex items-center gap-2 btn-secondary h-11 whitespace-nowrap"><Plus className="h-4 w-4" aria-hidden="true" />Add to job</button>
                   </div>
                 </div>
 

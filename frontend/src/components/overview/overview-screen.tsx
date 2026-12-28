@@ -3,6 +3,23 @@
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  ArrowLeftRight,
+  Banknote,
+  Building2,
+  CreditCard,
+  HandCoins,
+  MessageCircle,
+  Package,
+  Printer,
+  ReceiptText,
+  ShoppingCart,
+  Sparkles,
+  Trophy,
+  Wallet,
+  Wrench,
+  Zap,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import {
   api,
@@ -45,14 +62,14 @@ const PAYMENT_COLORS: Record<string, string> = {
 };
 
 const QUICK_NAV = [
-  { href: "/dashboard/sales",     label: "POS",               icon: "🛒" },
-  { href: "/dashboard/print-queue", label: "Print Queue",      icon: "🖨️" },
-  { href: "/dashboard/third-party-bills", label: "Third-Party Bills", icon: "🏦" },
-  { href: "/dashboard/repairs",   label: "Repairs",   icon: "🔧" },
-  { href: "/dashboard/inventory", label: "Inventory", icon: "📦" },
-  { href: "/dashboard/transfers", label: "Transfers", icon: "🔄" },
-  { href: "/dashboard/cash",      label: "Cash",      icon: "💵" },
-  { href: "/dashboard/reports",   label: "Reports",   icon: "📊" },
+  { href: "/dashboard/sales", label: "POS", icon: ShoppingCart },
+  { href: "/dashboard/print-queue", label: "Print Queue", icon: Printer },
+  { href: "/dashboard/third-party-bills", label: "Third-Party Bills", icon: Building2 },
+  { href: "/dashboard/repairs", label: "Repairs", icon: Wrench },
+  { href: "/dashboard/inventory", label: "Inventory", icon: Package },
+  { href: "/dashboard/transfers", label: "Transfers", icon: ArrowLeftRight },
+  { href: "/dashboard/cash", label: "Cash", icon: Wallet },
+  { href: "/dashboard/reports", label: "Reports", icon: ReceiptText },
 ];
 
 const OVERVIEW_REFRESH_MS = 10000;
@@ -177,7 +194,10 @@ export function OverviewScreen() {
       <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Dashboard</p>
-          <h2 className="mt-1 text-2xl font-bold">{greeting(firstName)} 👋</h2>
+          <h2 className="mt-1 flex items-center gap-2 text-2xl font-bold">
+            {greeting(firstName)}
+            <Sparkles className="h-5 w-5 text-brand" aria-hidden="true" />
+          </h2>
         </div>
         <p className="text-sm text-muted">
           {new Date().toLocaleDateString("en-LK", {
@@ -196,21 +216,21 @@ export function OverviewScreen() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-8">
         {/* Today's Revenue */}
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Today's Revenue</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><Banknote className="h-4 w-4" aria-hidden="true" />Today&apos;s Revenue</p>
           <p className="mt-2 text-2xl font-bold">{money(sales?.totalRevenue ?? 0)}</p>
           <p className="mt-1 text-xs text-muted">{sales?.totalSales ?? 0} sales</p>
         </div>
 
         {/* Avg order value */}
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Avg Order Value</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><ReceiptText className="h-4 w-4" aria-hidden="true" />Avg Order Value</p>
           <p className="mt-2 text-2xl font-bold">{money(sales?.avgOrderValue ?? 0)}</p>
           <p className="mt-1 text-xs text-muted">{sales?.voidedSales ?? 0} voided</p>
         </div>
 
         {/* Open repairs */}
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Open Repairs</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><Wrench className="h-4 w-4" aria-hidden="true" />Open Repairs</p>
           <p className="mt-2 text-2xl font-bold">{openRepairs}</p>
           <p className="mt-1 text-xs text-muted">active jobs</p>
         </div>
@@ -228,7 +248,7 @@ export function OverviewScreen() {
               lowStockTotal > 0 ? "text-amber-700" : "text-muted"
             }`}
           >
-            Low Stock
+            <span className="inline-flex items-center gap-2"><Package className="h-4 w-4" aria-hidden="true" />Low Stock</span>
           </p>
           <p
             className={`mt-2 text-2xl font-bold ${
@@ -248,27 +268,27 @@ export function OverviewScreen() {
 
         {/* Cash expected */}
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Cash Expected</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><Wallet className="h-4 w-4" aria-hidden="true" />Cash Expected</p>
           <p className="mt-2 text-2xl font-bold">{money(cash?.totalExpected ?? 0)}</p>
           <p className="mt-1 text-xs text-muted">{cash?.registerCount ?? 0} register(s) today</p>
         </div>
 
         {/* WhatsApp notifications */}
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">WhatsApp Sent</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><MessageCircle className="h-4 w-4" aria-hidden="true" />WhatsApp Sent</p>
           <p className="mt-2 text-2xl font-bold">{notifications?.sent ?? 0}</p>
           <p className="mt-1 text-xs text-muted">{notifications?.failed ?? 0} failed today</p>
         </div>
 
         {/* Third-party bills */}
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Third-party Bills</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><Building2 className="h-4 w-4" aria-hidden="true" />Third-party Bills</p>
           <p className="mt-2 text-2xl font-bold">{money(thirdPartyBills?.totalAmount ?? 0)}</p>
           <p className="mt-1 text-xs text-muted">{thirdPartyBills?.totalBills ?? 0} recorded today</p>
         </div>
 
         <div className="rounded-[24px] border border-line bg-white p-5">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted">Recorded By</p>
+          <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted"><HandCoins className="h-4 w-4" aria-hidden="true" />Recorded By</p>
           {thirdPartyBills?.byCashier?.length ? (
             <div className="mt-2 space-y-1">
               {thirdPartyBills.byCashier.map((row) => (
@@ -290,7 +310,7 @@ export function OverviewScreen() {
           {/* Sales by payment method */}
           <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Breakdown</p>
-            <h3 className="mt-1 text-xl font-bold">Sales by payment method</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><CreditCard className="h-5 w-5 text-brand" aria-hidden="true" />Sales by payment method</h3>
             {sales?.byPaymentMethod && sales.byPaymentMethod.length > 0 ? (
               <div className="mt-4 space-y-4">
                 {sales.byPaymentMethod.map((pm) => {
@@ -331,7 +351,7 @@ export function OverviewScreen() {
           {/* Top selling items */}
           <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Today</p>
-            <h3 className="mt-1 text-xl font-bold">Top selling items</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Trophy className="h-5 w-5 text-brand" aria-hidden="true" />Top selling items</h3>
             {topItems.length > 0 ? (
               <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                 <table className="min-w-full divide-y divide-line text-sm">
@@ -370,7 +390,7 @@ export function OverviewScreen() {
           {/* Repair jobs by status */}
           <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Live</p>
-            <h3 className="mt-1 text-xl font-bold">Repair jobs</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Wrench className="h-5 w-5 text-brand" aria-hidden="true" />Repair jobs</h3>
             {repairs?.byStatus && repairs.byStatus.length > 0 ? (
               <div className="mt-4 space-y-2">
                 {repairs.byStatus.map((s) => (
@@ -401,7 +421,7 @@ export function OverviewScreen() {
           {/* Quick navigation */}
           <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Shortcuts</p>
-            <h3 className="mt-1 text-xl font-bold">Quick access</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Zap className="h-5 w-5 text-brand" aria-hidden="true" />Quick access</h3>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {QUICK_NAV.map((nav) => (
                 <Link
@@ -409,7 +429,7 @@ export function OverviewScreen() {
                   href={nav.href}
                   className="flex items-center gap-2 rounded-2xl border border-line bg-surface px-3 py-3 text-sm font-semibold text-ink transition hover:border-brand/30 hover:bg-brand/5 hover:text-brand"
                 >
-                  <span>{nav.icon}</span>
+                  <nav.icon className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
                   {nav.label}
                 </Link>
               ))}

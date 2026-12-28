@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Barcode, X } from "lucide-react";
 
 type CameraBarcodeScannerModalProps = {
   open: boolean;
@@ -163,13 +164,13 @@ export function CameraBarcodeScannerModal({
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/60 p-4 sm:items-center">
       <div className="w-full max-w-lg rounded-2xl border border-line bg-white p-4 shadow-2xl">
         <div className="mb-3 flex items-center justify-between">
-          <h3 className="text-base font-bold">{title}</h3>
+          <h3 className="flex items-center gap-2 text-base font-bold"><Barcode className="h-4 w-4 text-brand" aria-hidden="true" />{title}</h3>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:text-ink"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-xs font-medium text-muted transition hover:text-ink"
           >
-            Close
+            <X className="h-3.5 w-3.5" aria-hidden="true" />Close
           </button>
         </div>
 

@@ -3,6 +3,19 @@
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import {
+  BarChart3,
+  Bell,
+  Building2,
+  CalendarDays,
+  CreditCard,
+  Filter,
+  Package,
+  Wallet,
+  Warehouse,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import {
   api,
   type SalesSummary,
   type SalesPeriodRow,
@@ -128,7 +141,7 @@ function FilterBar({
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-[24px] border border-line bg-white px-5 py-4">
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted">From</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />From</label>
         <input
           type="date"
           value={fromDate}
@@ -137,7 +150,7 @@ function FilterBar({
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted">To</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />To</label>
         <input
           type="date"
           value={toDate}
@@ -146,7 +159,7 @@ function FilterBar({
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted">Outlet</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Outlet</label>
         <select
           value={outletId}
           onChange={(e) => onOutlet(e.target.value)}
@@ -162,7 +175,7 @@ function FilterBar({
         onClick={onApply}
         className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90"
       >
-        Apply
+        <span className="inline-flex items-center gap-2"><Filter className="h-4 w-4" aria-hidden="true" />Apply</span>
       </button>
     </div>
   );
@@ -1115,14 +1128,14 @@ function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; 
 
 type TabId = "sales" | "third-party-bills" | "repairs" | "inventory" | "cash" | "warehouse" | "notifications";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "sales",     label: "Sales"     },
-  { id: "third-party-bills", label: "Third-Party Bills" },
-  { id: "repairs",   label: "Repairs"   },
-  { id: "inventory", label: "Inventory" },
-  { id: "cash",      label: "Cash"      },
-  { id: "warehouse", label: "Warehouse" },
-  { id: "notifications", label: "Notifications" },
+const TABS: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
+  { id: "sales", label: "Sales", icon: CreditCard },
+  { id: "third-party-bills", label: "Third-Party Bills", icon: Building2 },
+  { id: "repairs", label: "Repairs", icon: Wrench },
+  { id: "inventory", label: "Inventory", icon: Package },
+  { id: "cash", label: "Cash", icon: Wallet },
+  { id: "warehouse", label: "Warehouse", icon: Warehouse },
+  { id: "notifications", label: "Notifications", icon: Bell },
 ];
 
 export default function ReportsScreen() {
@@ -1149,7 +1162,7 @@ export default function ReportsScreen() {
 
   return (
     <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
-
+      <h1 className="flex items-center gap-2 text-2xl font-bold"><BarChart3 className="h-6 w-6 text-brand" aria-hidden="true" />Reports</h1>
       {/* Filter bar + tab selector row */}
       <div className="flex flex-col gap-4 xl:shrink-0">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -1164,10 +1177,11 @@ export default function ReportsScreen() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                   activeTab === t.id ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
                 }`}
               >
+                <t.icon className="h-4 w-4" aria-hidden="true" />
                 {t.label}
               </button>
             ))}

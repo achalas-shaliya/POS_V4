@@ -2,6 +2,7 @@
 
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
+import { Search, UserPlus, Users } from "lucide-react";
 import { api, type CustomerRecord } from "@/lib/api";
 
 const EMPTY_FORM = { name: "", phone: "", email: "" };
@@ -62,7 +63,7 @@ export function CustomersScreen() {
     <div className="flex h-full flex-col gap-4">
       <div>
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Directory</p>
-        <h1 className="mt-1 text-2xl font-bold">Customers</h1>
+        <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold"><Users className="h-6 w-6 text-brand" aria-hidden="true" />Customers</h1>
       </div>
 
       {message && (
@@ -79,13 +80,14 @@ export function CustomersScreen() {
       <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row lg:items-stretch">
         {/* Left — customer list */}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-line bg-white p-6">
-          <div className="mb-4 flex items-center gap-3">
+          <div className="relative mb-4 flex items-center gap-3">
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name or phone…"
-              className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none focus:border-brand"
+              className="flex-1 rounded-xl border border-line bg-surface py-2.5 pl-10 pr-3 text-sm outline-none focus:border-brand"
             />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <span className="shrink-0 text-xs text-muted">{total} total</span>
           </div>
 
@@ -120,7 +122,7 @@ export function CustomersScreen() {
         {/* Right — add customer */}
         <div className="w-full rounded-[28px] border border-line bg-white p-6 lg:w-80">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">New</p>
-          <h3 className="mt-1 text-xl font-bold">Add customer</h3>
+          <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><UserPlus className="h-5 w-5 text-brand" aria-hidden="true" />Add customer</h3>
           <div className="mt-5 space-y-3">
             <div>
               <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Name</p>
@@ -157,7 +159,7 @@ export function CustomersScreen() {
               disabled={saving}
               className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted"
             >
-              {saving ? "Adding…" : "Add customer"}
+              <span className="inline-flex items-center justify-center gap-2">{saving ? null : <UserPlus className="h-4 w-4" aria-hidden="true" />}{saving ? "Adding…" : "Add customer"}</span>
             </button>
           </div>
         </div>

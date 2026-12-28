@@ -2,6 +2,14 @@
 
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useEffect, useState } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  History,
+  LockKeyhole,
+  Plus,
+  Wallet,
+} from "lucide-react";
 import { api, type CashRegister, type CashMovement, type OutletRecord } from "@/lib/api";
 
 const money = (n: number | string) =>
@@ -187,19 +195,19 @@ export function CashScreen() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between xl:shrink-0">
         <div className="flex flex-wrap gap-3">
           <div className="rounded-2xl border border-line bg-white px-5 py-3">
-            <p className="text-xs text-muted">Live balance</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Wallet className="h-4 w-4" aria-hidden="true" />Live balance</p>
             <p className="mt-0.5 text-xl font-bold">{balance !== null ? money(balance) : "—"}</p>
           </div>
           <div className="rounded-2xl border border-line bg-white px-5 py-3">
-            <p className="text-xs text-muted">My register</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><LockKeyhole className="h-4 w-4" aria-hidden="true" />My register</p>
             <p className="mt-0.5 text-xl font-bold">{myRegister ? myRegister.outlet?.name ?? "Open" : "Closed"}</p>
           </div>
           <div className="rounded-2xl border border-line bg-white px-5 py-3">
-            <p className="text-xs text-muted">Open registers</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Plus className="h-4 w-4" aria-hidden="true" />Open registers</p>
             <p className="mt-0.5 text-xl font-bold">{registers.filter((r) => r.status === "OPEN").length}</p>
           </div>
           <div className="rounded-2xl border border-line bg-white px-5 py-3">
-            <p className="text-xs text-muted">Today&apos;s movements</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><History className="h-4 w-4" aria-hidden="true" />Today&apos;s movements</p>
             <p className="mt-0.5 text-xl font-bold">{movements.length}</p>
           </div>
         </div>
@@ -212,7 +220,7 @@ export function CashScreen() {
               activeTab === "register" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            Register
+            <span className="inline-flex items-center gap-2"><Wallet className="h-4 w-4" aria-hidden="true" />Register</span>
           </button>
           <button
             type="button"
@@ -221,7 +229,7 @@ export function CashScreen() {
               activeTab === "history" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            History
+            <span className="inline-flex items-center gap-2"><History className="h-4 w-4" aria-hidden="true" />History</span>
             {registers.length > 0 && (
               <span className="ml-2 rounded-full bg-brand/10 px-2 py-0.5 text-xs text-brand font-mono">
                 {registers.length}
@@ -305,7 +313,7 @@ export function CashScreen() {
                         disabled={actionLoading}
                         className="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                       >
-                        Cash In
+                        <span className="inline-flex items-center gap-2"><ArrowDownToLine className="h-4 w-4" aria-hidden="true" />Cash In</span>
                       </button>
                       <button
                         type="button"
@@ -313,7 +321,7 @@ export function CashScreen() {
                         disabled={actionLoading}
                         className="rounded-xl bg-rose-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                       >
-                        Cash Out
+                        <span className="inline-flex items-center gap-2"><ArrowUpFromLine className="h-4 w-4" aria-hidden="true" />Cash Out</span>
                       </button>
                     </div>
                   </div>
@@ -321,7 +329,7 @@ export function CashScreen() {
 
                 {/* Close register */}
                 <div className="mt-4 rounded-[24px] border border-amber-200 bg-amber-50 p-4">
-                  <p className="text-sm font-semibold text-amber-800">Close register</p>
+                  <p className="flex items-center gap-2 text-sm font-semibold text-amber-800"><LockKeyhole className="h-4 w-4" aria-hidden="true" />Close register</p>
                   <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
                     <label className="block flex-1">
                       <span className="mb-1 block text-xs font-medium text-amber-700">Physically counted cash</span>
@@ -350,7 +358,7 @@ export function CashScreen() {
                       disabled={actionLoading}
                       className="shrink-0 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
                     >
-                      Close
+                      <span className="inline-flex items-center gap-2"><LockKeyhole className="h-4 w-4" aria-hidden="true" />Close</span>
                     </button>
                   </div>
                 </div>
@@ -366,7 +374,7 @@ export function CashScreen() {
             {movements.length > 0 && (
               <div className="mt-5 rounded-[28px] border border-line bg-white p-6">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Today&apos;s movements</p>
-                <h3 className="mt-1 text-xl font-bold">Cash log</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><History className="h-5 w-5 text-brand" aria-hidden="true" />Cash log</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   <div className="overflow-x-auto">
                     <table className="min-w-full divide-y divide-line text-sm">
@@ -406,7 +414,7 @@ export function CashScreen() {
           {/* Right: open register form */}
           <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">New session</p>
-            <h3 className="mt-1 text-xl font-bold">Open register</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />Open register</h3>
             {myRegister ? (
               <p className="mt-4 text-sm text-muted">You already have an open register. Close it before opening a new one.</p>
             ) : (
@@ -449,8 +457,9 @@ export function CashScreen() {
                   type="button"
                   onClick={handleOpen}
                   disabled={actionLoading || !openForm.outletId}
-                  className="w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-brand py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
+                  {actionLoading ? null : <Plus className="h-4 w-4" aria-hidden="true" />}
                   {actionLoading ? "Opening…" : "Open register"}
                 </button>
               </div>
@@ -467,7 +476,7 @@ export function CashScreen() {
           {registers.length > 0 && (
             <div className="rounded-[28px] border border-line bg-white p-6">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">All registers</p>
-              <h3 className="mt-1 text-xl font-bold">Register history</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><History className="h-5 w-5 text-brand" aria-hidden="true" />Register history</h3>
               <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                 <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-line text-sm">

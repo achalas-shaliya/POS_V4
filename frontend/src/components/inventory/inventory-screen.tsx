@@ -17,6 +17,23 @@ import {
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import {
+  ArrowLeftRight,
+  AlertTriangle,
+  Award,
+  Package,
+  PackagePlus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Store,
+  Tags,
+  Truck,
+  Warehouse,
+  Wrench,
+} from "lucide-react";
 
 type ItemType = "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE";
 type UnitType = "PIECE" | "BOX" | "SET" | "PAIR";
@@ -829,7 +846,7 @@ export function InventoryScreen() {
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap gap-3">
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <p className="text-xs text-muted">Total units</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Package className="h-4 w-4" aria-hidden="true" />Total units</p>
             <p className="mt-0.5 text-2xl font-bold">{totalUnits}</p>
           </div>
           <button
@@ -841,7 +858,7 @@ export function InventoryScreen() {
                 : "border-line bg-white hover:border-rose-200 hover:bg-rose-50/40"
             }`}
           >
-            <p className="text-xs text-muted">Critical lines</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><AlertTriangle className="h-4 w-4" aria-hidden="true" />Critical lines</p>
             <p className={`mt-0.5 text-2xl font-bold ${lowStockCount > 0 ? "text-rose-600" : ""}`}>{lowStockCount}</p>
           </button>
         </div>
@@ -852,42 +869,42 @@ export function InventoryScreen() {
             onClick={() => setActiveTab("return-stock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "return-stock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Return Stock {returnStockRows.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{returnStockRows.length}</span>}
+            <span className="inline-flex items-center gap-2"><RotateCcw className="h-4 w-4" aria-hidden="true" />Return Stock</span> {returnStockRows.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{returnStockRows.length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("stock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "stock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Stock {stockTotal > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{stockTotal}</span>}
+            <span className="inline-flex items-center gap-2"><Package className="h-4 w-4" aria-hidden="true" />Stock</span> {stockTotal > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{stockTotal}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("services")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "services" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Services {items.filter((item) => item.type === "SERVICE").length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{items.filter((item) => item.type === "SERVICE").length}</span>}
+            <span className="inline-flex items-center gap-2"><Wrench className="h-4 w-4" aria-hidden="true" />Services</span> {items.filter((item) => item.type === "SERVICE").length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{items.filter((item) => item.type === "SERVICE").length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("category")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "category" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Category {categories.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{categories.length}</span>}
+            <span className="inline-flex items-center gap-2"><Tags className="h-4 w-4" aria-hidden="true" />Category</span> {categories.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{categories.length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("brand")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "brand" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Brand {brands.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{brands.length}</span>}
+            <span className="inline-flex items-center gap-2"><Award className="h-4 w-4" aria-hidden="true" />Brand</span> {brands.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{brands.length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("restock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "restock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Restock
+            <span className="inline-flex items-center gap-2"><PackagePlus className="h-4 w-4" aria-hidden="true" />Restock</span>
           </button>
         </div>
       </div>
@@ -899,7 +916,7 @@ export function InventoryScreen() {
             <div className="min-w-0 space-y-5 xl:overflow-y-auto">
               <div className="rounded-[28px] border border-line bg-white p-5">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Return stock</p>
-                <h3 className="mt-1 text-xl font-bold">Shop-wise remaining return stock</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><RotateCcw className="h-5 w-5 text-brand" aria-hidden="true" />Shop-wise remaining return stock</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   {returnStockLoading ? (
                     <div className="p-6"><LoadingSkeleton variant="table" rows={4} /></div>
@@ -939,7 +956,7 @@ export function InventoryScreen() {
 
               <div className="rounded-[28px] border border-line bg-white p-5">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Supplier returns</p>
-                <h3 className="mt-1 text-xl font-bold">Items returned to supplier</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Items returned to supplier</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   {returnStockLoading ? (
                     <div className="p-6"><LoadingSkeleton variant="table" rows={4} /></div>
@@ -984,7 +1001,7 @@ export function InventoryScreen() {
 
             <div className="rounded-[28px] border border-line bg-white p-5 xl:overflow-y-auto">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Supplier actions</p>
-              <h3 className="mt-1 text-xl font-bold">Return item to supplier</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><RotateCcw className="h-5 w-5 text-brand" aria-hidden="true" />Return item to supplier</h3>
               {canManageReturnStock ? (
                 <div className="mt-5 space-y-3">
                   <select
@@ -1032,7 +1049,7 @@ export function InventoryScreen() {
                     disabled={supplierSubmitting || !supplierOutletId || !supplierItemId || Number(supplierQty) <= 0}
                     className="btn-primary w-full disabled:opacity-50"
                   >
-                    {supplierSubmitting ? "Saving..." : "Return to supplier"}
+                    <span className="inline-flex items-center justify-center gap-2">{supplierSubmitting ? null : <RotateCcw className="h-4 w-4" aria-hidden="true" />}{supplierSubmitting ? "Saving..." : "Return to supplier"}</span>
                   </button>
                 </div>
               ) : (
@@ -1051,11 +1068,12 @@ export function InventoryScreen() {
               <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between xl:shrink-0">
                 <div>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Stock table</p>
-                  <h3 className="mt-1 text-xl font-bold">Live stock snapshot</h3>
+                  <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Live stock snapshot</h3>
                 </div>
                 <div className="flex flex-col gap-3 2xl:flex-row">
                   <div className="relative w-full md:w-72">
-                    <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring" />
+                    <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-10 pr-11 text-sm outline-none ring-brand/30 transition focus:ring" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
                       <BarcodeIconButton onClick={() => { setCameraScannerTarget("stock"); setCameraScannerOpen(true); }} label="Scan stock barcode" />
                     </div>
@@ -1187,7 +1205,7 @@ export function InventoryScreen() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Item catalog</p>
-                      <h3 className="mt-1 text-xl font-bold">Edit item</h3>
+                      <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Pencil className="h-5 w-5 text-brand" aria-hidden="true" />Edit item</h3>
                     </div>
                     <button type="button" onClick={() => setEditingItemId(null)}
                       className="text-xs text-muted hover:text-ink transition">
@@ -1451,7 +1469,7 @@ export function InventoryScreen() {
               ) : (
                 <>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Item catalog</p>
-                  <h3 className="mt-1 text-xl font-bold">Add item to system</h3>
+                  <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><PackagePlus className="h-5 w-5 text-brand" aria-hidden="true" />Add item to system</h3>
                   <div className="mt-5 space-y-3">
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item Code / SKU</p>
@@ -1628,7 +1646,8 @@ export function InventoryScreen() {
                           {allLocations.map((l) => (
                             <div key={l.id} className="flex items-center gap-2">
                               <p className="flex-1 truncate text-xs font-medium text-ink">
-                                {l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}
+                                {l.type === "WAREHOUSE" ? <Warehouse className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" /> : <Store className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
+                                {l.name}
                               </p>
                               <input
                                 type="number" min="0"
@@ -1648,7 +1667,7 @@ export function InventoryScreen() {
                       disabled={creatingItem}
                       className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted"
                     >
-                      {creatingItem ? "Creating item..." : "Create item"}
+                      <span className="inline-flex items-center justify-center gap-2">{creatingItem ? null : <Plus className="h-4 w-4" aria-hidden="true" />}{creatingItem ? "Creating item..." : "Create item"}</span>
                     </button>
                   </div>
                 </>
@@ -1663,7 +1682,7 @@ export function InventoryScreen() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">No inventory tracked</p>
-              <h3 className="mt-1 text-xl font-bold">Service catalog</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Wrench className="h-5 w-5 text-brand" aria-hidden="true" />Service catalog</h3>
               <p className="mt-1 text-sm text-muted">Services are available in POS and do not change stock quantities.</p>
             </div>
             <button
@@ -1674,7 +1693,7 @@ export function InventoryScreen() {
               }}
               className="btn-primary"
             >
-              Create service
+              <span className="inline-flex items-center gap-2"><Wrench className="h-4 w-4" aria-hidden="true" />Create service</span>
             </button>
           </div>
           <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
@@ -1720,7 +1739,7 @@ export function InventoryScreen() {
           <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Catalog setup</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">New category</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />New category</h3>
               <div className="mt-5 space-y-3">
                 <input
                   value={createCategoryForm.name}
@@ -1754,7 +1773,7 @@ export function InventoryScreen() {
 
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">All categories</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">Category list</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Tags className="h-5 w-5 text-brand" aria-hidden="true" />Category list</h3>
               <div className="mt-4 space-y-2 xl:flex-1 xl:overflow-y-auto xl:pr-1">
                 {loading ? (
                   <LoadingSkeleton variant="list" rows={4} className="rounded-xl border border-dashed border-line bg-surface p-4" />
@@ -1778,7 +1797,7 @@ export function InventoryScreen() {
           <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Catalog setup</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">New brand</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />New brand</h3>
               <div className="mt-5 space-y-3">
                 <input
                   value={createBrandForm.name}
@@ -1809,7 +1828,7 @@ export function InventoryScreen() {
 
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">All brands</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">Brand list</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Award className="h-5 w-5 text-brand" aria-hidden="true" />Brand list</h3>
               <div className="mt-4 space-y-2 xl:flex-1 xl:overflow-y-auto xl:pr-1">
                 {loading ? (
                   <LoadingSkeleton variant="list" rows={4} className="rounded-xl border border-dashed border-line bg-surface p-4" />
@@ -1834,13 +1853,14 @@ export function InventoryScreen() {
             {/* Left: settings + add-line form */}
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0 xl:overflow-y-auto">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Bulk stock operation</p>
-              <h3 className="mt-1 text-xl font-bold">Restock batch</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><PackagePlus className="h-5 w-5 text-brand" aria-hidden="true" />Restock batch</h3>
 
               {/* Mode selector */}
               <div className="mt-4 flex rounded-xl border border-line bg-surface p-0.5 gap-0.5">
                 {(["purchase", "adjust", "transfer"] as const).map((m) => (
                   <button key={m} type="button" onClick={() => { setRestockMode(m); setBulkLines([]); }}
-                    className={`flex-1 rounded-lg py-1.5 text-xs font-semibold capitalize transition ${restockMode === m ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}>
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold capitalize transition ${restockMode === m ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}>
+                    {m === "purchase" ? <Truck className="h-3.5 w-3.5" aria-hidden="true" /> : m === "adjust" ? <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />}
                     {m === "purchase" ? "Purchase" : m === "adjust" ? "Adjust" : "Transfer"}
                   </button>
                 ))}
@@ -1860,7 +1880,7 @@ export function InventoryScreen() {
                       onChange={(e) => { setSharedLocationId(e.target.value); setSharedLocationType("WAREHOUSE"); }}
                       className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                       <option value="">Select warehouse…</option>
-                      {warehouses.map((w) => <option key={w.id} value={w.id}>🏭 {w.name}</option>)}
+                      {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                     </select>
                   </div>
                 )}
@@ -1872,7 +1892,7 @@ export function InventoryScreen() {
                         onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setSharedLocationId(e.target.value); if (l) setSharedLocationType(l.type); }}
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                         <option value="">Select source…</option>
-                        {allLocations.map((l) => <option key={l.id} value={l.id}>{l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}</option>)}
+                        {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                       </select>
                     </div>
                     <div>
@@ -1881,7 +1901,7 @@ export function InventoryScreen() {
                         onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setSharedToId(e.target.value); if (l) setSharedToType(l.type); }}
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                         <option value="">Select destination…</option>
-                        {allLocations.filter((l) => l.id !== sharedLocationId).map((l) => <option key={l.id} value={l.id}>{l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}</option>)}
+                        {allLocations.filter((l) => l.id !== sharedLocationId).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                       </select>
                     </div>
                   </>
@@ -1890,7 +1910,7 @@ export function InventoryScreen() {
 
               {/* Divider */}
               <div className="my-4 border-t border-line" />
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Add item to batch</p>
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><Plus className="h-3.5 w-3.5" aria-hidden="true" />Add item to batch</p>
 
               <div className="mt-2 space-y-2">
                 {/* Searchable item combobox */}
@@ -1982,7 +2002,7 @@ export function InventoryScreen() {
                     onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setAddLocId(e.target.value); if (l) setAddLocType(l.type); }}
                     className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                     <option value="">Select location…</option>
-                    {allLocations.map((l) => <option key={l.id} value={l.id}>{l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}</option>)}
+                    {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
                 )}
 
@@ -2144,7 +2164,7 @@ export function InventoryScreen() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Restock item</p>
-                <h3 className="mt-1 text-xl font-bold">Add new item</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />Add new item</h3>
               </div>
               <button type="button" onClick={() => setNewRestockItemOpen(false)} className="h-8 w-8 rounded-lg border border-line text-muted">×</button>
             </div>

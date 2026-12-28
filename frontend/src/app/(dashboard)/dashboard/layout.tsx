@@ -4,25 +4,46 @@ import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import {
+  ArrowLeftRight,
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  CreditCard,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Package,
+  Printer,
+  ReceiptText,
+  RotateCcw,
+  Settings,
+  ShoppingCart,
+  UserRoundCog,
+  Users,
+  Wallet,
+  Wrench,
+  Building2,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
 import { api } from "@/lib/api";
 
 // Each nav item declares the permission required to see it (null = any logged-in user).
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Overview", permission: null },
-  { href: "/dashboard/sales", label: "POS", permission: "sales:read" },
-  { href: "/dashboard/third-party-bills", label: "Third-Party Bills", permission: "sales:read" },
-  { href: "/dashboard/sales-history", label: "Sales History", permission: "sales:read" },
-  { href: "/dashboard/credit", label: "Credit Sales", permission: "sales:read" },
-  { href: "/dashboard/print-queue", label: "Print Queue", permission: "sales:read" },
-  { href: "/dashboard/repairs", label: "Repairs", permission: "repairs:read" },
-  { href: "/dashboard/inventory", label: "Inventory", permission: "inventory:read" },
-  { href: "/dashboard/customers", label: "Customers", permission: "sales:read" },
-  { href: "/dashboard/transfers", label: "Transfers", permission: "transfers:read" },
-  { href: "/dashboard/returns", label: "Returns & Warranty", permission: "returns:read" },
-  { href: "/dashboard/cash", label: "Cash", permission: "cash:read" },
-  { href: "/dashboard/reports", label: "Reports", permission: "reports:read" },
-  { href: "/dashboard/admin", label: "Admin", permission: "users:read" },
+  { href: "/dashboard", label: "Overview", permission: null, icon: LayoutDashboard },
+  { href: "/dashboard/sales", label: "POS", permission: "sales:read", icon: ShoppingCart },
+  { href: "/dashboard/third-party-bills", label: "Third-Party Bills", permission: "sales:read", icon: Building2 },
+  { href: "/dashboard/sales-history", label: "Sales History", permission: "sales:read", icon: ReceiptText },
+  { href: "/dashboard/credit", label: "Credit Sales", permission: "sales:read", icon: CreditCard },
+  { href: "/dashboard/print-queue", label: "Print Queue", permission: "sales:read", icon: Printer },
+  { href: "/dashboard/repairs", label: "Repairs", permission: "repairs:read", icon: Wrench },
+  { href: "/dashboard/inventory", label: "Inventory", permission: "inventory:read", icon: Package },
+  { href: "/dashboard/customers", label: "Customers", permission: "sales:read", icon: Users },
+  { href: "/dashboard/transfers", label: "Transfers", permission: "transfers:read", icon: ArrowLeftRight },
+  { href: "/dashboard/returns", label: "Returns & Warranty", permission: "returns:read", icon: RotateCcw },
+  { href: "/dashboard/cash", label: "Cash", permission: "cash:read", icon: Wallet },
+  { href: "/dashboard/reports", label: "Reports", permission: "reports:read", icon: BarChart3 },
+  { href: "/dashboard/admin", label: "Admin", permission: "users:read", icon: Settings },
 ];
 
 type NavGroup = {
@@ -121,9 +142,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                     <Link
                       key={item.href}
                       href={item.href}
-                      className={`block rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-brand/10 hover:text-brand ${isActive ? "bg-brand/10 text-brand" : "text-ink"}`}
+                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition hover:bg-brand/10 hover:text-brand ${isActive ? "bg-brand/10 text-brand" : "text-ink"}`}
                     >
-                      {item.label}
+                      <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{item.label}</span>
                     </Link>
                   );
                 })}
@@ -139,7 +161,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <p className="mt-0.5 text-xs capitalize text-muted">{user.role}</p>
         {user.accountRole === "DEVELOPER" && (
           <div className="mt-3">
-            <label htmlFor="active-role" className="text-xs font-medium text-muted">Active role</label>
+            <label htmlFor="active-role" className="flex items-center gap-1.5 text-xs font-medium text-muted">
+              <UserRoundCog className="h-3.5 w-3.5" aria-hidden="true" />
+              Active role
+            </label>
             <select
               id="active-role"
               value={api.getSession()?.activeRoleId ?? ""}
@@ -159,8 +184,9 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         <button
           type="button"
           onClick={handleLogout}
-          className="mt-3 w-full rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50"
+          className="mt-3 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-600 transition hover:bg-rose-50"
         >
+          <LogOut className="h-4 w-4" aria-hidden="true" />
           Sign out
         </button>
       </div>
@@ -183,7 +209,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
       >
         {sidebarCollapsed ? (
           <div className="flex h-full flex-col items-center">
-            <button type="button" onClick={() => setSidebarCollapsed(false)} className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold" aria-label="Expand dashboard sidebar" title="Expand sidebar">›</button>
+            <button type="button" onClick={() => setSidebarCollapsed(false)} className="mb-4 flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold" aria-label="Expand dashboard sidebar" title="Expand sidebar"><ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
             <nav className="space-y-3">
               {NAV_GROUPS.map((group) => {
                 const groupItems = visibleNav.filter((item) => group.hrefs.includes(item.href));
@@ -195,9 +221,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
                         key={item.href}
                         href={item.href}
                         title={`${group.label}: ${item.label}`}
-                        className={`flex h-9 w-9 items-center justify-center rounded-lg text-xs font-bold ${pathname === item.href ? "bg-brand/10 text-brand" : "text-muted hover:bg-brand/10 hover:text-brand"}`}
+                        aria-label={item.label}
+                        className={`flex h-9 w-9 items-center justify-center rounded-lg ${pathname === item.href ? "bg-brand/10 text-brand" : "text-muted hover:bg-brand/10 hover:text-brand"}`}
                       >
-                        {item.label.slice(0, 1)}
+                        <item.icon className="h-4 w-4" aria-hidden="true" />
                       </Link>
                     ))}
                   </div>
@@ -207,7 +234,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
           </div>
         ) : (
           <>
-            <button type="button" onClick={() => setSidebarCollapsed(true)} className="absolute right-3 top-3 hidden h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold lg:flex" aria-label="Collapse dashboard sidebar" title="Collapse sidebar">‹</button>
+            <button type="button" onClick={() => setSidebarCollapsed(true)} className="absolute right-3 top-3 hidden h-8 w-8 items-center justify-center rounded-lg border border-line bg-white text-sm font-bold lg:flex" aria-label="Collapse dashboard sidebar" title="Collapse sidebar"><ChevronLeft className="h-4 w-4" aria-hidden="true" /></button>
             {sidebarContent}
           </>
         )}
@@ -223,9 +250,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-line bg-white"
             aria-label="Open menu"
           >
-            <svg className="h-5 w-5 text-ink" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
+            <Menu className="h-5 w-5 text-ink" aria-hidden="true" />
           </button>
         </div>
 

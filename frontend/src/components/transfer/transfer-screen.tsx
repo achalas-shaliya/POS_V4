@@ -3,6 +3,7 @@
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeftRight, History, MapPin, Package, Plus, X } from "lucide-react";
 import {
   api,
   type ItemRecord,
@@ -438,7 +439,7 @@ export function TransferScreen() {
   if (!session) {
     return (
       <div className="rounded-[28px] border border-line bg-white p-8">
-        <h2 className="text-2xl font-bold">Stock Transfers</h2>
+        <h2 className="flex items-center gap-2 text-2xl font-bold"><ArrowLeftRight className="h-6 w-6 text-brand" aria-hidden="true" />Stock Transfers</h2>
         <p className="mt-3 text-sm text-muted">Sign in to manage stock transfers.</p>
       </div>
     );
@@ -466,14 +467,14 @@ export function TransferScreen() {
             onClick={() => setActiveTab("create")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "create" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Create transfer
+            <span className="inline-flex items-center gap-2"><Plus className="h-4 w-4" aria-hidden="true" />Create transfer</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("history")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "history" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            History {transfers.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{transfers.length}</span>}
+            <span className="inline-flex items-center gap-2"><History className="h-4 w-4" aria-hidden="true" />History</span> {transfers.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{transfers.length}</span>}
           </button>
         </div>
       </div>
@@ -490,13 +491,13 @@ export function TransferScreen() {
             <div className="rounded-[28px] border border-line bg-white p-6 space-y-6 xl:overflow-y-auto">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Transfer route</p>
-                <h3 className="mt-1 text-xl font-bold">Set source &amp; destination</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><MapPin className="h-5 w-5 text-brand" aria-hidden="true" />Set source &amp; destination</h3>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 {/* From */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold uppercase tracking-wide text-muted">From</label>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />From</label>
                   <select
                     value={fromType}
                     onChange={(e) => {
@@ -524,7 +525,7 @@ export function TransferScreen() {
 
                 {/* To */}
                 <div className="space-y-2">
-                  <label className="block text-xs font-semibold uppercase tracking-wide text-muted">To</label>
+                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />To</label>
                   <select
                     value={toType}
                     onChange={(e) => {
@@ -554,7 +555,7 @@ export function TransferScreen() {
               {/* Item picker */}
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Add items</p>
-                <h3 className="mt-1 text-lg font-bold">Pick items for this transfer</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-lg font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Pick items for this transfer</h3>
 
                 <div className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem_auto] items-start gap-2">
                   <div ref={itemComboRef} className="relative flex-1">
@@ -676,7 +677,7 @@ export function TransferScreen() {
             <div className="rounded-[28px] border border-line bg-white p-6 flex flex-col xl:min-h-0">
               <div className="shrink-0">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Transfer basket</p>
-                <h3 className="mt-1 text-xl font-bold">Items to transfer</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Items to transfer</h3>
               </div>
 
               {basket.length === 0 ? (
@@ -712,7 +713,7 @@ export function TransferScreen() {
                         className="rounded-lg p-1.5 text-muted transition hover:bg-rose-50 hover:text-rose-600"
                         aria-label="Remove"
                       >
-                        ✕
+                        <X className="h-4 w-4" aria-hidden="true" />
                       </button>
                     </div>
                   ))}
@@ -752,11 +753,14 @@ export function TransferScreen() {
                 disabled={submitting || basket.length === 0 || !fromId || !toId}
                 className="mt-4 shrink-0 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {submitting
+                <span className="inline-flex items-center justify-center gap-2">
+                  {submitting ? null : <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />}
+                  {submitting
                   ? "Creating transfer…"
                   : basket.length === 0
                     ? "Add items to transfer"
                     : `Create transfer · ${basket.length} line${basket.length !== 1 ? "s" : ""}`}
+                </span>
               </button>
             </div>
           </div>

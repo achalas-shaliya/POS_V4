@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
+import { MessageCircle, Printer, ReceiptText, X } from "lucide-react";
 import { api, type SaleReceipt } from "@/lib/api";
 
 const money = (v: number | string) => `Rs. ${Number(v).toFixed(2)}`;
@@ -87,13 +88,13 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
         <div className="relative w-full max-w-sm overflow-y-auto rounded-[28px] bg-white shadow-2xl max-h-[90vh]">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-line px-6 py-4">
-            <h2 className="text-base font-bold">Receipt</h2>
+            <h2 className="flex items-center gap-2 text-base font-bold"><ReceiptText className="h-4 w-4 text-brand" aria-hidden="true" />Receipt</h2>
             <button
               type="button"
               onClick={onClose}
-              className="text-sm text-muted transition hover:text-ink"
+              className="inline-flex items-center gap-1.5 text-sm text-muted transition hover:text-ink"
             >
-              ✕ Close
+              <X className="h-4 w-4" aria-hidden="true" />Close
             </button>
           </div>
 
@@ -108,21 +109,22 @@ export function ReceiptModal({ receipt, onClose, onPrinted }: ReceiptModalProps)
             <button
               type="button"
               onClick={handlePrint}
-              className="btn-primary flex-1"
+              className="inline-flex flex-1 items-center justify-center gap-2 btn-primary"
             >
-              Print
+              <Printer className="h-4 w-4" aria-hidden="true" />Print
             </button>
             {receipt.customer?.phone && (
-              <button type="button" onClick={sendWhatsapp} disabled={sendingWhatsapp} className="btn-secondary flex-1 disabled:opacity-50">
+              <button type="button" onClick={sendWhatsapp} disabled={sendingWhatsapp} className="inline-flex flex-1 items-center justify-center gap-2 btn-secondary disabled:opacity-50">
+                {sendingWhatsapp ? null : <MessageCircle className="h-4 w-4" aria-hidden="true" />}
                 {sendingWhatsapp ? "Sending…" : "WhatsApp"}
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="btn-secondary flex-1"
+              className="inline-flex flex-1 items-center justify-center gap-2 btn-secondary"
             >
-              Close
+              <X className="h-4 w-4" aria-hidden="true" />Close
             </button>
           </div>
         </div>

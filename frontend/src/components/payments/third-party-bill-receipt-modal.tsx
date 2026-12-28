@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
+import { Building2, CheckCircle2, Printer, X } from "lucide-react";
 import type { ThirdPartyBillRecord } from "@/lib/api";
 
 export function ThirdPartyBillReceiptModal({
@@ -24,7 +25,7 @@ export function ThirdPartyBillReceiptModal({
       <style>{`@page{size:80mm auto;margin:0}@media print{body>*:not(#third-party-print){display:none!important}#third-party-print{display:block!important}#third-party-print *{-webkit-print-color-adjust:exact;print-color-adjust:exact}#third-party-print::after{content:"";display:block;height:8mm}html,body{width:80mm;margin:0;padding:0}}#third-party-print{display:none}`}</style>
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4 print:hidden">
         <div className="w-full max-w-sm rounded-[28px] bg-white p-5 shadow-2xl">
-          <h2 className="text-base font-bold">Third-party Bill Preview</h2>
+          <h2 className="flex items-center gap-2 text-base font-bold"><Building2 className="h-4 w-4 text-brand" aria-hidden="true" />Third-party Bill Preview</h2>
           {!bill.outlet.logoUrl && !bill.outlet.address && !bill.outlet.phone && (
             <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 print:hidden">
               No logo, address, or phone is configured for this outlet. Add its branding in Admin → Outlet Management.
@@ -34,9 +35,9 @@ export function ThirdPartyBillReceiptModal({
             <ThirdPartyReceiptBody bill={bill} date={date} />
           </div>
           <div className="mt-4 flex gap-2">
-            <button type="button" onClick={() => window.print()} className="btn-primary flex-1">Print</button>
-            {onPrinted && <button type="button" onClick={onPrinted} className="btn-secondary flex-1">Mark printed</button>}
-            <button type="button" onClick={onClose} className="btn-secondary">Close</button>
+            <button type="button" onClick={() => window.print()} className="inline-flex items-center justify-center gap-1.5 btn-primary flex-1"><Printer className="h-4 w-4" aria-hidden="true" />Print</button>
+            {onPrinted && <button type="button" onClick={onPrinted} className="inline-flex items-center justify-center gap-1.5 btn-secondary flex-1"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Mark printed</button>}
+            <button type="button" onClick={onClose} className="inline-flex items-center justify-center btn-secondary" aria-label="Close preview"><X className="h-4 w-4" aria-hidden="true" /></button>
           </div>
         </div>
       </div>

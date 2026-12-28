@@ -3,6 +3,18 @@
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import {
+  Activity,
+  Building2,
+  MessageCircle,
+  Plus,
+  ReceiptText,
+  ShieldCheck,
+  Smartphone,
+  Store,
+  Users,
+  Warehouse,
+} from "lucide-react";
 import { api, type AuditLogRecord, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord, type ThirdPartyBillProvider } from "@/lib/api";
 
 type UserForm = {
@@ -495,15 +507,15 @@ export function AdminScreen() {
       <div className="flex flex-col gap-4 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:shrink-0">
         <div className="flex flex-wrap gap-3">
           <div className="rounded-[24px] border border-line bg-white px-5 py-4">
-            <p className="text-xs text-muted">Users</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Users className="h-4 w-4" aria-hidden="true" />Users</p>
             <p className="mt-1 text-2xl font-bold">{users.length}</p>
           </div>
           <div className="rounded-[24px] border border-line bg-white px-5 py-4">
-            <p className="text-xs text-muted">Outlets</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Store className="h-4 w-4" aria-hidden="true" />Outlets</p>
             <p className="mt-1 text-2xl font-bold">{outlets.length}</p>
           </div>
           <div className="rounded-[24px] border border-line bg-white px-5 py-4">
-            <p className="text-xs text-muted">Devices</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Smartphone className="h-4 w-4" aria-hidden="true" />Devices</p>
             <p className="mt-1 text-2xl font-bold">{devices.length}</p>
           </div>
         </div>
@@ -515,7 +527,7 @@ export function AdminScreen() {
               activeTab === "users" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            User Management
+            <span className="inline-flex items-center gap-2"><Users className="h-4 w-4" aria-hidden="true" />User Management</span>
           </button>
           <button
             type="button"
@@ -524,7 +536,7 @@ export function AdminScreen() {
               activeTab === "outlets" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            Outlet Management
+            <span className="inline-flex items-center gap-2"><Store className="h-4 w-4" aria-hidden="true" />Outlet Management</span>
           </button>
           <button
             type="button"
@@ -533,7 +545,7 @@ export function AdminScreen() {
               activeTab === "third-party-bills" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            Third-Party Bills
+            <span className="inline-flex items-center gap-2"><ReceiptText className="h-4 w-4" aria-hidden="true" />Third-Party Bills</span>
           </button>
           <button
             type="button"
@@ -542,7 +554,7 @@ export function AdminScreen() {
               activeTab === "warehouses" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            Warehouse Management
+            <span className="inline-flex items-center gap-2"><Warehouse className="h-4 w-4" aria-hidden="true" />Warehouse Management</span>
           </button>
           <button
             type="button"
@@ -551,7 +563,7 @@ export function AdminScreen() {
               activeTab === "devices" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            Device Management
+            <span className="inline-flex items-center gap-2"><Smartphone className="h-4 w-4" aria-hidden="true" />Device Management</span>
           </button>
           <button
             type="button"
@@ -560,7 +572,7 @@ export function AdminScreen() {
               activeTab === "activity" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            Activity
+            <span className="inline-flex items-center gap-2"><Activity className="h-4 w-4" aria-hidden="true" />Activity</span>
           </button>
           <button
             type="button"
@@ -569,7 +581,7 @@ export function AdminScreen() {
               activeTab === "whatsapp" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
             }`}
           >
-            WhatsApp
+            <span className="inline-flex items-center gap-2"><MessageCircle className="h-4 w-4" aria-hidden="true" />WhatsApp</span>
           </button>
         </div>
       </div>
@@ -580,7 +592,7 @@ export function AdminScreen() {
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Google Authenticator</p>
-              <h3 className="mt-1 text-lg font-bold">Discount approval</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-lg font-bold"><ShieldCheck className="h-5 w-5 text-brand" aria-hidden="true" />Discount approval</h3>
               <p className="mt-1 text-xs text-muted">
                 {totpStatus?.enabled ? "Authenticator is enabled for 6-digit discount approvals." : "Authenticator is not configured."}
               </p>
@@ -619,7 +631,7 @@ export function AdminScreen() {
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage users</p>
-                <h3 className="mt-1 text-xl font-bold">Team members</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Users className="h-5 w-5 text-brand" aria-hidden="true" />Team members</h3>
               </div>
               <input
                 value={search}
@@ -631,7 +643,7 @@ export function AdminScreen() {
 
             <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
               <div className="min-w-0 rounded-[24px] border border-line bg-surface p-4">
-                <h4 className="font-semibold">Add user</h4>
+                <h4 className="flex items-center gap-2 font-semibold"><Plus className="h-4 w-4 text-brand" aria-hidden="true" />Add user</h4>
                 <div className="mt-4 space-y-3">
                   <input
                     value={userForm.fullName}
@@ -730,7 +742,7 @@ export function AdminScreen() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage roles</p>
-                <h3 className="mt-1 text-xl font-bold">Role templates</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><ShieldCheck className="h-5 w-5 text-brand" aria-hidden="true" />Role templates</h3>
               </div>
               <span className="rounded-full bg-brand/10 px-3 py-1 text-sm font-semibold text-brand">
                 {roles.length} roles
@@ -739,7 +751,7 @@ export function AdminScreen() {
 
             <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
               <div className="rounded-[24px] border border-line bg-surface p-4">
-                <h4 className="font-semibold">Create role</h4>
+                <h4 className="flex items-center gap-2 font-semibold"><Plus className="h-4 w-4 text-brand" aria-hidden="true" />Create role</h4>
                 <div className="mt-4 space-y-3">
                   <input
                     value={roleForm.name}
@@ -831,7 +843,7 @@ export function AdminScreen() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage outlets</p>
-              <h3 className="mt-1 text-xl font-bold">Outlet directory</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Store className="h-5 w-5 text-brand" aria-hidden="true" />Outlet directory</h3>
             </div>
             <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent">
               {outlets.length} records
@@ -839,7 +851,7 @@ export function AdminScreen() {
           </div>
 
           <div className="mt-5 rounded-[24px] border border-line bg-surface p-4">
-            <h4 className="font-semibold">Add outlet</h4>
+            <h4 className="flex items-center gap-2 font-semibold"><Plus className="h-4 w-4 text-brand" aria-hidden="true" />Add outlet</h4>
             <div className="mt-4 grid gap-3">
               <input
                 value={outletForm.name}
@@ -950,7 +962,7 @@ export function AdminScreen() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Configure providers</p>
-              <h3 className="mt-1 text-xl font-bold">Third-party bill providers</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Building2 className="h-5 w-5 text-brand" aria-hidden="true" />Third-party bill providers</h3>
             </div>
             <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent">{thirdPartyProviders.length} records</span>
           </div>
@@ -999,7 +1011,7 @@ export function AdminScreen() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage warehouses</p>
-              <h3 className="mt-1 text-xl font-bold">Warehouse directory</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Warehouse className="h-5 w-5 text-brand" aria-hidden="true" />Warehouse directory</h3>
             </div>
             <span className="rounded-full bg-accent/10 px-3 py-1 text-sm font-semibold text-accent">
               {warehouses.length} records
@@ -1076,7 +1088,7 @@ export function AdminScreen() {
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Customer notifications</p>
-              <h3 className="mt-1 text-xl font-bold">WhatsApp configuration</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><MessageCircle className="h-5 w-5 text-brand" aria-hidden="true" />WhatsApp configuration</h3>
             </div>
             <span className={`rounded-full px-3 py-1 text-sm font-semibold ${notificationForm.isEnabled ? "bg-emerald-100 text-emerald-700" : "bg-surface text-muted"}`}>
               {notificationForm.isEnabled ? "Enabled" : "Disabled"}
@@ -1146,7 +1158,7 @@ export function AdminScreen() {
           <div className="flex flex-col gap-3 rounded-[24px] border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Audit trail</p>
-              <h3 className="mt-1 text-xl font-bold">User activity</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Activity className="h-5 w-5 text-brand" aria-hidden="true" />User activity</h3>
             </div>
             <input
               value={auditSearch}
@@ -1214,7 +1226,7 @@ export function AdminScreen() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Manage devices</p>
-                <h3 className="mt-1 text-xl font-bold">Device directory</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Smartphone className="h-5 w-5 text-brand" aria-hidden="true" />Device directory</h3>
               </div>
               <span className="rounded-full bg-brand/10 px-3 py-1 text-sm font-semibold text-brand">
                 {devices.filter((d) => d.isAllowed && d.isActive).length} active approved
@@ -1223,7 +1235,7 @@ export function AdminScreen() {
 
             <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
               <div className="rounded-[24px] border border-line bg-surface p-4">
-                <h4 className="font-semibold">Add device</h4>
+                <h4 className="flex items-center gap-2 font-semibold"><Plus className="h-4 w-4 text-brand" aria-hidden="true" />Add device</h4>
                 <div className="mt-4 space-y-3">
                   <input
                     value={deviceForm.deviceId}
