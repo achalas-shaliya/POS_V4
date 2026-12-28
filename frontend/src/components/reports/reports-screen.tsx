@@ -1,6 +1,20 @@
 ﻿"use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import {
+  BarChart3,
+  Bell,
+  Building2,
+  CalendarDays,
+  CreditCard,
+  Filter,
+  Package,
+  Wallet,
+  Warehouse,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import {
   api,
   type SalesSummary,
@@ -127,7 +141,7 @@ function FilterBar({
   return (
     <div className="flex flex-wrap items-end gap-3 rounded-[24px] border border-line bg-white px-5 py-4">
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted">From</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />From</label>
         <input
           type="date"
           value={fromDate}
@@ -136,7 +150,7 @@ function FilterBar({
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted">To</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />To</label>
         <input
           type="date"
           value={toDate}
@@ -145,7 +159,7 @@ function FilterBar({
         />
       </div>
       <div>
-        <label className="mb-1 block text-xs font-medium text-muted">Outlet</label>
+        <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted"><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Outlet</label>
         <select
           value={outletId}
           onChange={(e) => onOutlet(e.target.value)}
@@ -161,7 +175,7 @@ function FilterBar({
         onClick={onApply}
         className="rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white transition hover:opacity-90"
       >
-        Apply
+        <span className="inline-flex items-center gap-2"><Filter className="h-4 w-4" aria-hidden="true" />Apply</span>
       </button>
     </div>
   );
@@ -203,7 +217,7 @@ function SalesTab({ from, to, outletId }: { from: string; to: string; outletId: 
 
   useEffect(() => { void load(); }, [load]);
 
-  if (loading && !summary) return <p className="py-8 text-center text-sm text-muted">Loading sales data…</p>;
+  if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   return (
@@ -345,7 +359,7 @@ function RepairsTab({ from, to, outletId }: { from: string; to: string; outletId
 
   useEffect(() => { void load(); }, [load]);
 
-  if (loading && !summary) return <p className="py-8 text-center text-sm text-muted">Loading repair data…</p>;
+  if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   const totalJobs = summary?.byStatus.reduce((a, r) => a + r.count, 0) ?? 0;
@@ -518,7 +532,7 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
     return acc;
   }, {});
 
-  if (loading && !snapshot) return <p className="py-8 text-center text-sm text-muted">Loading inventory data…</p>;
+  if (loading && !snapshot) return <div className="py-8"><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   return (
@@ -647,7 +661,7 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
                         {Object.entries(grouped).map(([key, rows]) => {
                           const [locType, , locName] = key.split("::");
                           return (
-                            <>
+                            <Fragment key={key}>
                               <tr key={`hdr-${key}`} className="bg-surface">
                                 <td colSpan={6} className="px-4 py-2">
                                   <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${locType === "OUTLET" ? "bg-sky-100 text-sky-700" : "bg-purple-100 text-purple-700"}`}>
@@ -676,7 +690,7 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
                                   <td className="w-32 px-4 py-3 font-semibold text-emerald-700">{money(r.stockValue)}</td>
                                 </tr>
                               ))}
-                            </>
+                            </Fragment>
                           );
                         })}
                       </tbody>
@@ -835,7 +849,7 @@ function CashTab({ from, to, outletId }: { from: string; to: string; outletId: s
 
   useEffect(() => { void load(); }, [load]);
 
-  if (loading && !summary) return <p className="py-8 text-center text-sm text-muted">Loading cash data…</p>;
+  if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   const diff = summary?.totalDifference ?? 0;
@@ -957,7 +971,7 @@ function WarehouseHealthTab() {
     void load();
   }, []);
 
-  if (loading)           return <p className="py-8 text-center text-sm text-muted">Loading warehouse data…</p>;
+  if (loading)           return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error)             return <p className="text-sm font-medium text-rose-600">{error}</p>;
   if (!summaries.length) return <Empty text="No warehouses found." />;
 
@@ -1024,7 +1038,7 @@ function NotificationsTab({ from, to }: { from: string; to: string }) {
       .finally(() => setLoading(false));
   }, [from, to]);
 
-  if (loading) return <p className="py-8 text-center text-sm text-muted">Loading notification data...</p>;
+  if (loading) return <div className="py-8"><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
 
   return (
@@ -1062,7 +1076,7 @@ function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; 
     }).then(setReport).catch((err) => setError(err instanceof Error ? err.message : "Failed to load third-party bill report")).finally(() => setLoading(false));
   }, [from, to, outletId]);
 
-  if (loading) return <p className="text-sm text-muted">Loading third-party bill report…</p>;
+  if (loading) return <div><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
   if (!report) return null;
 
@@ -1114,14 +1128,14 @@ function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; 
 
 type TabId = "sales" | "third-party-bills" | "repairs" | "inventory" | "cash" | "warehouse" | "notifications";
 
-const TABS: { id: TabId; label: string }[] = [
-  { id: "sales",     label: "Sales"     },
-  { id: "third-party-bills", label: "Third-Party Bills" },
-  { id: "repairs",   label: "Repairs"   },
-  { id: "inventory", label: "Inventory" },
-  { id: "cash",      label: "Cash"      },
-  { id: "warehouse", label: "Warehouse" },
-  { id: "notifications", label: "Notifications" },
+const TABS: Array<{ id: TabId; label: string; icon: LucideIcon }> = [
+  { id: "sales", label: "Sales", icon: CreditCard },
+  { id: "third-party-bills", label: "Third-Party Bills", icon: Building2 },
+  { id: "repairs", label: "Repairs", icon: Wrench },
+  { id: "inventory", label: "Inventory", icon: Package },
+  { id: "cash", label: "Cash", icon: Wallet },
+  { id: "warehouse", label: "Warehouse", icon: Warehouse },
+  { id: "notifications", label: "Notifications", icon: Bell },
 ];
 
 export default function ReportsScreen() {
@@ -1148,7 +1162,7 @@ export default function ReportsScreen() {
 
   return (
     <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
-
+      <h1 className="flex items-center gap-2 text-2xl font-bold"><BarChart3 className="h-6 w-6 text-brand" aria-hidden="true" />Reports</h1>
       {/* Filter bar + tab selector row */}
       <div className="flex flex-col gap-4 xl:shrink-0">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
@@ -1163,10 +1177,11 @@ export default function ReportsScreen() {
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
                   activeTab === t.id ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"
                 }`}
               >
+                <t.icon className="h-4 w-4" aria-hidden="true" />
                 {t.label}
               </button>
             ))}

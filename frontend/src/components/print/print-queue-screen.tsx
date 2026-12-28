@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
+import { CheckCircle2, Clock3, Printer, ReceiptText, XCircle } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type PrintJobRecord, type SaleReceipt, type RepairJobDetail, type ThirdPartyBillRecord } from "@/lib/api";
 import { ReceiptModal } from "@/components/pos/receipt-modal";
@@ -86,11 +88,14 @@ export function PrintQueueScreen() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Main printer</p>
-            <h2 className="mt-1 text-lg font-bold">Print Queue</h2>
+            <h2 className="mt-1 flex items-center gap-2 text-lg font-bold"><Printer className="h-5 w-5 text-brand" aria-hidden="true" />Print Queue</h2>
           </div>
           <div className="flex rounded-xl border border-line bg-surface p-0.5">
             {(["PENDING", "PRINTED", "CANCELLED"] as const).map((item) => (
-              <button key={item} type="button" onClick={() => setStatus(item)} className={`rounded-lg px-3 py-2 text-xs font-semibold ${status === item ? "bg-white text-ink shadow-sm" : "text-muted"}`}>{item === "PENDING" ? "Pending" : item === "PRINTED" ? "Printed" : "Cancelled"}</button>
+              <button key={item} type="button" onClick={() => setStatus(item)} className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${status === item ? "bg-white text-ink shadow-sm" : "text-muted"}`}>
+                {item === "PENDING" ? <Clock3 className="h-3.5 w-3.5" aria-hidden="true" /> : item === "PRINTED" ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <XCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                {item === "PENDING" ? "Pending" : item === "PRINTED" ? "Printed" : "Cancelled"}
+              </button>
             ))}
           </div>
         </div>
@@ -103,7 +108,7 @@ export function PrintQueueScreen() {
             ["THIRD_PARTY", "Third-party bills"],
           ] as const).map(([type, label]) => (
             <button key={type} type="button" onClick={() => setBillTypeFilter(type)} className={`rounded-lg px-3 py-2 text-xs font-semibold transition ${billTypeFilter === type ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}>
-              {label}
+              <span className="inline-flex items-center gap-1.5"><ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />{label}</span>
             </button>
           ))}
         </div>
@@ -111,7 +116,7 @@ export function PrintQueueScreen() {
         {error && <p className="rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
 
         <div className="card overflow-hidden p-0">
-          {loading ? <p className="p-6 text-sm text-muted">Loading print queue…</p> : visibleJobs.length === 0 ? (
+          {loading ? <div className="p-6"><LoadingSkeleton variant="table" rows={5} /></div> : visibleJobs.length === 0 ? (
             <p className="p-6 text-sm text-muted">No {status.toLowerCase()} {billTypeFilter === "ALL" ? "" : `${billTypeFilter === "THIRD_PARTY" ? "third-party" : billTypeFilter.toLowerCase()} `}print jobs.</p>
           ) : (
             <div className="overflow-x-auto">
@@ -128,8 +133,8 @@ export function PrintQueueScreen() {
                       <td className="px-4 py-3 text-right">
                         {status === "PENDING" ? (
                           <div className="flex justify-end gap-2">
-                            <button type="button" onClick={() => printJob(job)} className="rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white">Print</button>
-                            <button type="button" onClick={() => cancelJob(job.id)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">Cancel</button>
+                            <button type="button" onClick={() => printJob(job)} className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white"><Printer className="h-3.5 w-3.5" aria-hidden="true" />Print</button>
+                            <button type="button" onClick={() => cancelJob(job.id)} className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-xs font-semibold"><XCircle className="h-3.5 w-3.5" aria-hidden="true" />Cancel</button>
                           </div>
                         ) : job.printedBy ? (
                           <span className="text-xs text-muted">{job.printedBy.fullName}</span>

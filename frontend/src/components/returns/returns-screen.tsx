@@ -1,7 +1,9 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowLeftRight, Plus, RotateCcw, Search, X } from "lucide-react";
 import {
   api,
   type OutletRecord,
@@ -291,7 +293,7 @@ export function ReturnsScreen() {
     <div className="flex h-full flex-col gap-4">
       <div>
         <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Returns</p>
-        <h1 className="mt-1 text-2xl font-bold">Returns &amp; Warranty</h1>
+        <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold"><RotateCcw className="h-6 w-6 text-brand" aria-hidden="true" />Returns &amp; Warranty</h1>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-6 lg:flex-row lg:items-stretch">
       {/* ── Left: list ── */}
@@ -309,8 +311,9 @@ export function ReturnsScreen() {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search return #, receipt, outlet, or scan bill…"
-                className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring"
+                className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-10 pr-11 text-sm outline-none ring-brand/30 transition focus:ring"
               />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
               <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
                 <BarcodeIconButton onClick={() => { setCameraScannerTarget("list"); setCameraScannerOpen(true); }} label="Scan return or receipt bill" />
               </div>
@@ -340,7 +343,7 @@ export function ReturnsScreen() {
               onClick={() => { setPanelOpen(true); setSelectedId(null); setDetail(null); }}
               className="btn-primary text-sm"
             >
-              + New Return
+              <span className="inline-flex items-center gap-2"><Plus className="h-4 w-4" aria-hidden="true" />New Return</span>
             </button>
           </div>
         </div>
@@ -355,7 +358,7 @@ export function ReturnsScreen() {
         {/* Table */}
         <div className="min-h-0 flex-1 overflow-hidden rounded-[24px] border border-line">
           {loading ? (
-            <p className="p-6 text-sm text-muted">Loading returns…</p>
+            <div className="p-6"><LoadingSkeleton variant="table" rows={5} /></div>
           ) : filteredReturns.length === 0 ? (
             <p className="p-6 text-sm text-muted">No return requests found.</p>
           ) : (
@@ -410,12 +413,12 @@ export function ReturnsScreen() {
           <div className="rounded-[28px] border border-line bg-white p-6 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-bold">{flowMode === "EXCHANGE" ? "Exchange Items" : "New Return / Warranty Claim"}</h3>
-              <button type="button" onClick={closePanelAndReset} className="text-sm text-muted hover:text-ink">✕</button>
+              <button type="button" onClick={closePanelAndReset} className="rounded-lg p-1 text-sm text-muted hover:bg-surface hover:text-ink" aria-label="Close return form"><X className="h-4 w-4" aria-hidden="true" /></button>
             </div>
 
             <div className="flex rounded-xl border border-line bg-surface p-0.5">
-              <button type="button" onClick={() => setFlowMode("RETURN")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${flowMode === "RETURN" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Return / Refund</button>
-              <button type="button" onClick={() => setFlowMode("EXCHANGE")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${flowMode === "EXCHANGE" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Exchange</button>
+              <button type="button" onClick={() => setFlowMode("RETURN")} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${flowMode === "RETURN" ? "bg-white text-ink shadow-sm" : "text-muted"}`}><RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />Return / Refund</button>
+              <button type="button" onClick={() => setFlowMode("EXCHANGE")} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${flowMode === "EXCHANGE" ? "bg-white text-ink shadow-sm" : "text-muted"}`}><ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />Exchange</button>
             </div>
 
             {/* Receipt lookup */}
@@ -557,7 +560,7 @@ export function ReturnsScreen() {
         {selectedId && !panelOpen && (
           <div className="rounded-[28px] border border-line bg-white p-6 space-y-4">
             {detailLoading ? (
-              <p className="text-sm text-muted">Loading…</p>
+              <LoadingSkeleton variant="list" rows={3} />
             ) : detail ? (
               <>
                 <div className="flex items-start justify-between gap-2">

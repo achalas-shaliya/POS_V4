@@ -54,6 +54,7 @@ router.post(
   ctrl.createUser,
 );
 router.get('/users', authenticate, authorize('users:read'), ctrl.listUsers);
+router.post('/users/:id/totp/reset', authenticate, ctrl.resetUserTotp);
 router.put(
   '/users/:id',
   authenticate,

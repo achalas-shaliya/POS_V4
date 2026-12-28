@@ -193,6 +193,22 @@ export const updateUser = async (
   }
 };
 
+export const resetUserTotp = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    if (req.user!.accountRole !== 'DEVELOPER') {
+      throw forbidden('Only Developers can reset user authenticators');
+    }
+    const status = await service.resetUserTotp(req.params.id as string);
+    sendSuccess(res, status, 'Authenticator reset; user must set it up again');
+  } catch (err) {
+    next(err);
+  }
+};
+
 // ---------------------------------------------------------------------------
 // Role management (admin)
 // ---------------------------------------------------------------------------

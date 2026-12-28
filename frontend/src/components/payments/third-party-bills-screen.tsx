@@ -1,6 +1,8 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
+import { Building2, CreditCard, ReceiptText, RefreshCw, Wallet } from "lucide-react";
 import { api, type OutletRecord, type ThirdPartyBillRecord, type ThirdPartyBillProvider } from "@/lib/api";
 
 const money = (value: number | string) => `Rs. ${Number(value).toFixed(2)}`;
@@ -134,7 +136,7 @@ export function ThirdPartyBillsScreen() {
       <section className="min-h-0 xl:overflow-y-auto">
         <div className="card p-5">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Payments</p>
-          <h2 className="mt-1 text-lg font-bold">Third-party Bill Payment</h2>
+          <h2 className="mt-1 flex items-center gap-2 text-lg font-bold"><Building2 className="h-5 w-5 text-brand" aria-hidden="true" />Third-party Bill Payment</h2>
 
           {error && <p className="mt-4 rounded-xl bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{error}</p>}
           {message && <p className="mt-4 rounded-xl bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-700">{message}</p>}
@@ -182,7 +184,7 @@ export function ThirdPartyBillsScreen() {
               <input value={referenceNo} onChange={(event) => setReferenceNo(event.target.value)} placeholder="Optional" className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none" />
             </label>
             <label className="space-y-1 text-xs font-medium text-muted">
-              <span>Payment method</span>
+              <span className="flex items-center gap-1.5"><CreditCard className="h-3.5 w-3.5" aria-hidden="true" />Payment method</span>
               <select value={method} onChange={(event) => setMethod(event.target.value as "CASH" | "CARD")} className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm text-ink outline-none">
                 <option value="CASH">Cash</option>
                 <option value="CARD">Card</option>
@@ -204,11 +206,11 @@ export function ThirdPartyBillsScreen() {
           </label>
 
           <div className="mt-5 flex items-center justify-between rounded-2xl bg-ink px-4 py-4 text-white">
-            <span className="text-sm text-white/70">Total collected</span>
+            <span className="inline-flex items-center gap-2 text-sm text-white/70"><Wallet className="h-4 w-4" aria-hidden="true" />Total collected</span>
             <span className="text-xl font-bold">{money(totalAmount)}</span>
           </div>
           <button type="button" onClick={submit} disabled={saving} className="btn-primary mt-3 w-full disabled:opacity-50">
-            {saving ? "Recording..." : "Record bill payment"}
+            <span className="inline-flex items-center justify-center gap-2">{saving ? null : <ReceiptText className="h-4 w-4" aria-hidden="true" />}{saving ? "Recording..." : "Record bill payment"}</span>
           </button>
         </div>
       </section>
@@ -217,13 +219,13 @@ export function ThirdPartyBillsScreen() {
         <div className="flex items-center justify-between">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Recent</p>
-            <h3 className="mt-1 text-lg font-bold">Bill payments</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-lg font-bold"><ReceiptText className="h-5 w-5 text-brand" aria-hidden="true" />Bill payments</h3>
           </div>
-          <button type="button" onClick={loadBills} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">Refresh</button>
+          <button type="button" onClick={loadBills} className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-2 text-xs font-semibold"><RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />Refresh</button>
         </div>
 
         <div className="mt-4 flex-1 space-y-2 overflow-y-auto">
-          {loading ? <p className="text-sm text-muted">Loading…</p> : bills.length === 0 ? <p className="text-sm text-muted">No third-party bill payments found.</p> : bills.map((bill) => (
+          {loading ? <div className="p-4"><LoadingSkeleton variant="table" rows={5} /></div> : bills.length === 0 ? <p className="text-sm text-muted">No third-party bill payments found.</p> : bills.map((bill) => (
             <button
               type="button"
               key={bill.id}

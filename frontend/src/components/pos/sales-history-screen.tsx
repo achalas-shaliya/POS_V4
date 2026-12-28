@@ -1,7 +1,9 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Building2, History, ReceiptText, Search, Wrench } from "lucide-react";
 import { api, type OutletRecord, type RepairJobDetail, type RepairJobSummary, type RepairPaymentSummary, type SaleReceipt, type ThirdPartyBillRecord } from "@/lib/api";
 import { getCreditStatus } from "@/lib/credit";
 import { ReceiptModal } from "./receipt-modal";
@@ -275,12 +277,12 @@ export function SalesHistoryScreen() {
         <div className="card space-y-3 p-4">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Point of Sale</p>
-            <h2 className="mt-0.5 text-lg font-bold">Sales History</h2>
+            <h2 className="mt-0.5 flex items-center gap-2 text-lg font-bold"><History className="h-5 w-5 text-brand" aria-hidden="true" />Sales History</h2>
           </div>
           <div className="flex rounded-xl border border-line bg-surface p-0.5">
-            <button type="button" onClick={() => selectBillType("POS")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "POS" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>POS bills</button>
-            <button type="button" onClick={() => selectBillType("REPAIR")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "REPAIR" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Repair bills</button>
-            <button type="button" onClick={() => selectBillType("THIRD_PARTY")} className={`flex-1 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "THIRD_PARTY" ? "bg-white text-ink shadow-sm" : "text-muted"}`}>Third-party bills</button>
+            <button type="button" onClick={() => selectBillType("POS")} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "POS" ? "bg-white text-ink shadow-sm" : "text-muted"}`}><ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />POS bills</button>
+            <button type="button" onClick={() => selectBillType("REPAIR")} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "REPAIR" ? "bg-white text-ink shadow-sm" : "text-muted"}`}><Wrench className="h-3.5 w-3.5" aria-hidden="true" />Repair bills</button>
+            <button type="button" onClick={() => selectBillType("THIRD_PARTY")} className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold ${billType === "THIRD_PARTY" ? "bg-white text-ink shadow-sm" : "text-muted"}`}><Building2 className="h-3.5 w-3.5" aria-hidden="true" />Third-party bills</button>
           </div>
           <div className="relative">
             <input
@@ -289,8 +291,9 @@ export function SalesHistoryScreen() {
               value={search}
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search by bill or job number, customer, staff, device, or scan barcode…"
-              className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
+              className="w-full rounded-xl border border-line bg-surface py-2.5 pl-10 pr-11 text-sm outline-none"
             />
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
             <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
               <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan bill barcode" />
             </div>
@@ -299,27 +302,37 @@ export function SalesHistoryScreen() {
             <select
               value={outletId}
               onChange={(e) => { setOutletId(e.target.value); setPage(1); }}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none col-span-2 sm:col-span-1"
+              className="col-span-2 h-10 self-end rounded-xl border border-line bg-surface px-3 text-sm outline-none sm:col-span-1"
             >
               <option value="">All outlets</option>
               {outlets.map((o) => (
                 <option key={o.id} value={o.id}>{o.name}</option>
               ))}
             </select>
-            <input
-              type="date"
-              value={fromDate}
-              onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none"
-              placeholder="From"
-            />
-            <input
-              type="date"
-              value={toDate}
-              onChange={(e) => { setToDate(e.target.value); setPage(1); }}
-              className="rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none"
-              placeholder="To"
-            />
+            <fieldset aria-label="Bill date range" className="col-span-2 min-w-0 space-y-1.5 sm:col-span-3">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="min-w-0 space-y-1 text-xs font-medium text-muted">
+                  <span className="block">From date</span>
+                  <input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => { setFromDate(e.target.value); setPage(1); }}
+                    aria-label="Bill date from"
+                    className="h-10 w-full min-w-0 rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none"
+                  />
+                </label>
+                <label className="min-w-0 space-y-1 text-xs font-medium text-muted">
+                  <span className="block">To date</span>
+                  <input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => { setToDate(e.target.value); setPage(1); }}
+                    aria-label="Bill date to"
+                    className="h-10 w-full min-w-0 rounded-xl border border-line bg-surface px-3 text-sm text-ink outline-none"
+                  />
+                </label>
+              </div>
+            </fieldset>
           </div>
         </div>
 
@@ -330,7 +343,7 @@ export function SalesHistoryScreen() {
         {/* Table */}
         <div className="card flex min-h-0 flex-1 flex-col overflow-hidden p-0">
           {loading ? (
-            <p className="p-6 text-sm text-muted">Loading history…</p>
+            <div className="p-6"><LoadingSkeleton variant="table" rows={5} /></div>
           ) : (
             <div className="flex-1 overflow-x-auto overflow-y-auto">
               <table className="w-full text-sm">
@@ -476,7 +489,7 @@ export function SalesHistoryScreen() {
             {!selectedRepairId ? (
               <p className="text-sm text-muted">Select a repair bill to view and void its payments.</p>
             ) : repairDetailLoading ? (
-              <p className="text-sm text-muted">Loading repair payments…</p>
+              <LoadingSkeleton variant="list" rows={3} />
             ) : repairSummary && repairDetail ? (
               <>
                 <div className="flex items-start justify-between gap-2">
@@ -573,7 +586,7 @@ export function SalesHistoryScreen() {
         ) : selectedId ? (
           <div className="card space-y-4 p-5">
             {detailLoading ? (
-              <p className="text-sm text-muted">Loading…</p>
+              <LoadingSkeleton variant="list" rows={3} />
             ) : detail ? (
               <>
                 {/* Header */}

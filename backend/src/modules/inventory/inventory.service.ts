@@ -16,6 +16,7 @@ import type {
   AdjustStockInput,
   SetMinStockInput,
   ListMovementsInput,
+  InventoryStockInput,
   StockFilterInput,
   CreatePriceTierInput,
   UpdatePriceTierInput,
@@ -261,6 +262,19 @@ export const getOutletStock = async (outletId: string, input: StockFilterInput) 
     lowStockOnly: input.lowStockOnly,
   });
   return { data, total, page: input.page, limit: input.limit };
+};
+
+export const getInventoryStock = async (input: InventoryStockInput) => {
+  const { skip, take } = getPaginationArgs(input);
+  const { data, total, totalUnits, lowStockCount } = await repo.getInventoryStockPage(input, skip, take);
+  return {
+    data,
+    total,
+    totalUnits,
+    lowStockCount,
+    page: input.page,
+    limit: input.limit,
+  };
 };
 
 // ---------------------------------------------------------------------------

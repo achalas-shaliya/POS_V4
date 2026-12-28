@@ -7,6 +7,7 @@ import {
 } from '../../shared/utils/response';
 import {
   listItemsSchema,
+  inventoryStockSchema,
   stockFilterSchema,
   listMovementsSchema,
   createPriceTierSchema,
@@ -179,6 +180,26 @@ export const getOutletStock = async (req: Request, res: Response, next: NextFunc
     const input = stockFilterSchema.parse(req.query);
     const { data, total, page, limit } = await svc.getOutletStock(req.params.id as string, input);
     sendPaginated(res, data, { total, page, limit }, 'Outlet stock retrieved');
+  } catch (err) { next(err); }
+};
+
+export const getInventoryStock = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  try {
+    const input = inventoryStockSchema.parse(req.query);
+    const result = await svc.getInventoryStock(input);
+    res.status(200).json({
+      success: true,
+      message: 'Inventory stock retrieved',
+      data: result.data,
+      meta: {
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        totalPages: Math.ceil(result.total / result.limit),
+        totalUnits: result.totalUnits,
+        lowStockCount: result.lowStockCount,
+      },
+    });
   } catch (err) { next(err); }
 };
 

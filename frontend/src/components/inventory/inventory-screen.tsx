@@ -1,21 +1,39 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
 import {
   api,
   type BrandRecord,
   type CategoryRecord,
+  type InventoryStockRow,
   type ItemRecord,
   type OutletRecord,
   type ReturnStockRow,
-  type StockRow,
   type SupplierReturnRecord,
   type WarehouseRecord,
 } from "@/lib/api";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import {
+  ArrowLeftRight,
+  AlertTriangle,
+  Award,
+  Package,
+  PackagePlus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Store,
+  Tags,
+  Truck,
+  Warehouse,
+  Wrench,
+} from "lucide-react";
 
 type ItemType = "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE";
 type UnitType = "PIECE" | "BOX" | "SET" | "PAIR";
@@ -105,46 +123,24 @@ const EMPTY_CREATE_BRAND_FORM: CreateBrandForm = {
   description: "",
 };
 
-type TableRow = {
-  id: string;
-  itemId: string;
-  sku: string;
-  barcode: string | null;
-  name: string;
-  category: string;
-  locationType: "WAREHOUSE" | "OUTLET";
-  locationId: string;
-  locationName: string;
-  quantity: number;
-  minQuantity: number;
-};
-
-const toTableRow = (
-  row: StockRow,
-  locationType: "WAREHOUSE" | "OUTLET",
-  locationId: string,
-  locationName: string,
-): TableRow => ({
-  id: row.id,
-  itemId: row.item.id,
-  sku: row.item.sku,
-  barcode: row.item.barcode ?? null,
-  name: row.item.name,
-  category: row.item.category?.name ?? "General",
-  locationType,
-  locationId,
-  locationName,
-  quantity: row.quantity,
-  minQuantity: row.minQuantity,
-});
+type TableRow = InventoryStockRow;
 
 const PAGE_SIZE = 15;
+const STOCK_SUGGESTION_LIMIT = 8;
 
 export function InventoryScreen() {
   const session = api.getSession();
   const [search, setSearch] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
   const [rows, setRows] = useState<TableRow[]>([]);
+  const [stockTotal, setStockTotal] = useState(0);
+  const [stockTotalUnits, setStockTotalUnits] = useState(0);
+  const [stockLowCount, setStockLowCount] = useState(0);
+  const [stockLoading, setStockLoading] = useState(false);
+  const [stockReady, setStockReady] = useState(false);
+  const [stockRefreshKey, setStockRefreshKey] = useState(0);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const [lowStockSuggestions, setLowStockSuggestions] = useState<TableRow[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
   const [outlets, setOutlets] = useState<OutletRecord[]>([]);
   const [items, setItems] = useState<ItemRecord[]>([]);
@@ -154,6 +150,8 @@ export function InventoryScreen() {
   const [creatingItem, setCreatingItem] = useState(false);
   // Edit item
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [editingStockRows, setEditingStockRows] = useState<TableRow[]>([]);
+  const [editingStockLoading, setEditingStockLoading] = useState(false);
   const [editItemForm, setEditItemForm] = useState<CreateItemForm>(EMPTY_CREATE_ITEM_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
   // Tier management (for edit item panel)
@@ -184,6 +182,7 @@ export function InventoryScreen() {
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [cameraScannerTarget, setCameraScannerTarget] = useState<"stock" | "edit-barcode" | "create-barcode" | "modal-barcode" | "restock-item">("stock");
   const stockSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const editStockRequestId = useRef(0);
 
   const [returnStockRows, setReturnStockRows] = useState<ReturnStockRow[]>([]);
   const [supplierReturns, setSupplierReturns] = useState<SupplierReturnRecord[]>([]);
@@ -252,50 +251,6 @@ export function InventoryScreen() {
     onScan: handleBarcodeScan,
   });
 
-  const loadStock = async (warehouseData: WarehouseRecord[], outletData: OutletRecord[]) => {
-    const pageSize = 500;
-
-    const warehouseStockResponses = await Promise.all(
-      warehouseData.map(async (warehouse) => {
-        const rows: StockRow[] = [];
-        let page = 1;
-        let total = 0;
-        do {
-          const response = await api.getWarehouseStock(warehouse.id, { page, limit: pageSize });
-          rows.push(...response.data);
-          total = response.meta?.total ?? rows.length;
-          page += 1;
-        } while (rows.length < total);
-        return { warehouse, rows };
-      }),
-    );
-
-    const outletStockResponses = await Promise.all(
-      outletData.map(async (outlet) => {
-        const rows: StockRow[] = [];
-        let page = 1;
-        let total = 0;
-        do {
-          const response = await api.getOutletStock(outlet.id, { page, limit: pageSize });
-          rows.push(...response.data);
-          total = response.meta?.total ?? rows.length;
-          page += 1;
-        } while (rows.length < total);
-        return { outlet, rows };
-      }),
-    );
-
-    const nextRows = [
-      ...warehouseStockResponses.flatMap(({ warehouse, rows }) =>
-        rows.map((row) => toTableRow(row, "WAREHOUSE", warehouse.id, warehouse.name)),
-      ),
-      ...outletStockResponses.flatMap(({ outlet, rows }) =>
-        rows.map((row) => toTableRow(row, "OUTLET", outlet.id, outlet.name)),
-      ),
-    ];
-    setRows(nextRows);
-  };
-
   const loadAllItems = async (): Promise<ItemRecord[]> => {
     const pageSize = 500;
     const allItems: ItemRecord[] = [];
@@ -358,7 +313,7 @@ export function InventoryScreen() {
           brandId: current.brandId || brandData[0]?.id || "",
         }));
 
-        await loadStock(warehouseData, outletData);
+        setStockReady(true);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load inventory data");
       } finally {
@@ -370,28 +325,69 @@ export function InventoryScreen() {
   }, [sessionKey]);
 
   useEffect(() => {
+    if (!stockReady) return;
+    let active = true;
+    const [locationType, locationId] = warehouseFilter === "ALL" ? ["", ""] : warehouseFilter.split(":");
+    const loadPage = async () => {
+      setStockLoading(true);
+      setStockError(null);
+      try {
+        const response = await api.getInventoryStock({
+          page: tablePage,
+          limit: PAGE_SIZE,
+          search: normalizedSearch || undefined,
+          lowStockOnly,
+          locationType: locationType === "WAREHOUSE" || locationType === "OUTLET" ? locationType : undefined,
+          locationId: locationId || undefined,
+        });
+        if (!active) return;
+        setRows(response.data);
+        setStockTotal(response.meta?.total ?? response.data.length);
+        setStockTotalUnits(response.meta?.totalUnits ?? 0);
+        setStockLowCount(response.meta?.lowStockCount ?? 0);
+        const lastPage = Math.max(1, response.meta?.totalPages ?? 1);
+        if (tablePage > lastPage) setTablePage(lastPage);
+      } catch (err) {
+        if (active) {
+          setRows([]);
+          setStockTotal(0);
+          setStockTotalUnits(0);
+          setStockLowCount(0);
+          setStockError(err instanceof Error ? err.message : "Failed to load stock");
+        }
+      } finally {
+        if (active) setStockLoading(false);
+      }
+    };
+    void loadPage();
+    return () => { active = false; };
+  }, [stockReady, stockRefreshKey, tablePage, normalizedSearch, warehouseFilter, lowStockOnly]);
+
+  useEffect(() => {
+    if (!stockReady) return;
+    let active = true;
+    api.getInventoryStock({ page: 1, limit: STOCK_SUGGESTION_LIMIT, lowStockOnly: true })
+      .then((response) => {
+        if (active) setLowStockSuggestions(response.data);
+      })
+      .catch((err) => {
+        if (active) {
+          setLowStockSuggestions([]);
+          setError(err instanceof Error ? err.message : "Failed to load low-stock suggestions");
+        }
+      });
+    return () => { active = false; };
+  }, [stockReady, stockRefreshKey]);
+
+  useEffect(() => {
     if (!sessionKey) return;
     void loadReturnStockViews();
   }, [sessionKey, loadReturnStockViews]);
 
-  const filteredRows = rows.filter((row) => {
-    const matchesWarehouse = warehouseFilter === "ALL" || row.locationName === warehouseFilter;
-    const matchesSearch =
-      normalizedSearch.length === 0 ||
-      row.name.toLowerCase().includes(normalizedSearch) ||
-      row.sku.toLowerCase().includes(normalizedSearch) ||
-      row.category.toLowerCase().includes(normalizedSearch) ||
-      row.locationName.toLowerCase().includes(normalizedSearch);
-    const matchesLowStock = !lowStockOnly || row.quantity <= row.minQuantity;
-
-    return matchesWarehouse && matchesSearch && matchesLowStock;
-  });
-
-  const lowStockCount = filteredRows.filter((row) => row.quantity <= row.minQuantity).length;
-  const totalUnits = filteredRows.reduce((sum, row) => sum + row.quantity, 0);
-
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
-  const pagedRows = filteredRows.slice((tablePage - 1) * PAGE_SIZE, tablePage * PAGE_SIZE);
+  const lowStockCount = stockLowCount;
+  const totalUnits = stockTotalUnits;
+  const totalPages = Math.max(1, Math.ceil(stockTotal / PAGE_SIZE));
+  const pagedRows = rows;
 
   // Reset to page 1 whenever filters change
   useEffect(() => { setTablePage(1); }, [normalizedSearch, warehouseFilter, lowStockOnly]);
@@ -460,7 +456,8 @@ export function InventoryScreen() {
       setCreateMinValues({});
 
       setItems(itemRows);
-      await loadStock(warehouseData, outletData);
+      setStockRefreshKey((key) => key + 1);
+      setTablePage(1);
       setMessage(`Item ${created.name} created.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to create item");
@@ -548,9 +545,26 @@ export function InventoryScreen() {
       categoryId: item.category?.id ?? "",
       brandId: item.brand?.id ?? "",
     });
-    const initMin: Record<string, string> = {};
-    rows.filter((r) => r.itemId === item.id).forEach((r) => { initMin[r.id] = String(r.minQuantity); });
-    setMinValues(initMin);
+    setEditingStockRows([]);
+    setMinValues({});
+    setEditingStockLoading(true);
+    const requestId = ++editStockRequestId.current;
+    api.getInventoryStock({ page: 1, limit: 500, itemId: item.id })
+      .then((response) => {
+        if (editStockRequestId.current !== requestId) return;
+        setEditingStockRows(response.data);
+        const initMin: Record<string, string> = {};
+        response.data.forEach((row) => { initMin[row.id] = String(row.minQuantity); });
+        setMinValues(initMin);
+      })
+      .catch((err) => {
+        if (editStockRequestId.current === requestId) {
+          setError(err instanceof Error ? err.message : "Failed to load item stock thresholds");
+        }
+      })
+      .finally(() => {
+        if (editStockRequestId.current === requestId) setEditingStockLoading(false);
+      });
     setActiveTab("stock");
   };
 
@@ -578,7 +592,7 @@ export function InventoryScreen() {
         brandId: editItemForm.brandId || undefined,
       });
       // Save any changed min-stock values
-      const itemRows = rows.filter((r) => r.itemId === editingItemId);
+      const itemRows = editingStockRows.filter((r) => r.itemId === editingItemId);
       await Promise.all(
         itemRows
           .filter((r) => minValues[r.id] !== undefined && minValues[r.id] !== String(r.minQuantity))
@@ -589,13 +603,9 @@ export function InventoryScreen() {
             }
           })
       );
-      const [itemData, warehouseData, outletData] = await Promise.all([
-        loadAllItems(),
-        api.listWarehouses(),
-        api.listOutlets(),
-      ]);
+      const itemData = await loadAllItems();
       setItems(itemData);
-      await loadStock(warehouseData, outletData);
+      setStockRefreshKey((key) => key + 1);
       setMessage(`Item "${editItemForm.name}" updated.`);
       setEditingItemId(null);
     } catch (err) {
@@ -752,8 +762,7 @@ export function InventoryScreen() {
       }
       if (successCount > 0) {
         setBulkLines([]);
-        const [wh, ol] = await Promise.all([api.listWarehouses(), api.listOutlets()]);
-        await loadStock(wh, ol);
+        setStockRefreshKey((key) => key + 1);
         setMessage(`Batch complete: ${successCount} item${successCount !== 1 ? "s" : ""} processed.${errors.length ? ` ${errors.length} failed.` : ""}`);
       }
       if (errors.length > 0 && successCount === 0) setError(errors.join(" · "));
@@ -804,7 +813,7 @@ export function InventoryScreen() {
       ]);
       setWarehouses(warehouseData);
       setOutlets(outletData);
-      await loadStock(warehouseData, outletData);
+      setStockRefreshKey((key) => key + 1);
       await loadReturnStockViews();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to return item to supplier");
@@ -829,7 +838,7 @@ export function InventoryScreen() {
 
   return (
     <div className="min-w-0 space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
-      {loading ? <p className="text-sm text-muted">Loading inventory workspace...</p> : null}
+      {loading ? <div className="max-w-56"><LoadingSkeleton variant="text" rows={1} /></div> : null}
       {error ? <p className="text-sm font-medium text-rose-600">{error}</p> : null}
       {message ? <p className="text-sm font-medium text-emerald-700">{message}</p> : null}
 
@@ -837,7 +846,7 @@ export function InventoryScreen() {
       <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-wrap gap-3">
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
-            <p className="text-xs text-muted">Total units</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><Package className="h-4 w-4" aria-hidden="true" />Total units</p>
             <p className="mt-0.5 text-2xl font-bold">{totalUnits}</p>
           </div>
           <button
@@ -849,7 +858,7 @@ export function InventoryScreen() {
                 : "border-line bg-white hover:border-rose-200 hover:bg-rose-50/40"
             }`}
           >
-            <p className="text-xs text-muted">Critical lines</p>
+            <p className="flex items-center gap-2 text-xs text-muted"><AlertTriangle className="h-4 w-4" aria-hidden="true" />Critical lines</p>
             <p className={`mt-0.5 text-2xl font-bold ${lowStockCount > 0 ? "text-rose-600" : ""}`}>{lowStockCount}</p>
           </button>
         </div>
@@ -860,42 +869,42 @@ export function InventoryScreen() {
             onClick={() => setActiveTab("return-stock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "return-stock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Return Stock {returnStockRows.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{returnStockRows.length}</span>}
+            <span className="inline-flex items-center gap-2"><RotateCcw className="h-4 w-4" aria-hidden="true" />Return Stock</span> {returnStockRows.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{returnStockRows.length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("stock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "stock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Stock {rows.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{rows.length}</span>}
+            <span className="inline-flex items-center gap-2"><Package className="h-4 w-4" aria-hidden="true" />Stock</span> {stockTotal > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{stockTotal}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("services")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "services" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Services {items.filter((item) => item.type === "SERVICE").length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{items.filter((item) => item.type === "SERVICE").length}</span>}
+            <span className="inline-flex items-center gap-2"><Wrench className="h-4 w-4" aria-hidden="true" />Services</span> {items.filter((item) => item.type === "SERVICE").length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{items.filter((item) => item.type === "SERVICE").length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("category")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "category" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Category {categories.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{categories.length}</span>}
+            <span className="inline-flex items-center gap-2"><Tags className="h-4 w-4" aria-hidden="true" />Category</span> {categories.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{categories.length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("brand")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "brand" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Brand {brands.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{brands.length}</span>}
+            <span className="inline-flex items-center gap-2"><Award className="h-4 w-4" aria-hidden="true" />Brand</span> {brands.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{brands.length}</span>}
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("restock")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "restock" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
-            Restock
+            <span className="inline-flex items-center gap-2"><PackagePlus className="h-4 w-4" aria-hidden="true" />Restock</span>
           </button>
         </div>
       </div>
@@ -907,10 +916,10 @@ export function InventoryScreen() {
             <div className="min-w-0 space-y-5 xl:overflow-y-auto">
               <div className="rounded-[28px] border border-line bg-white p-5">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Return stock</p>
-                <h3 className="mt-1 text-xl font-bold">Shop-wise remaining return stock</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><RotateCcw className="h-5 w-5 text-brand" aria-hidden="true" />Shop-wise remaining return stock</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   {returnStockLoading ? (
-                    <p className="p-6 text-sm text-muted">Loading return stock...</p>
+                    <div className="p-6"><LoadingSkeleton variant="table" rows={4} /></div>
                   ) : returnStockRows.length === 0 ? (
                     <p className="p-6 text-sm text-muted">No return stock records found.</p>
                   ) : (
@@ -947,10 +956,10 @@ export function InventoryScreen() {
 
               <div className="rounded-[28px] border border-line bg-white p-5">
                 <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Supplier returns</p>
-                <h3 className="mt-1 text-xl font-bold">Items returned to supplier</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Items returned to supplier</h3>
                 <div className="mt-4 overflow-hidden rounded-[20px] border border-line">
                   {returnStockLoading ? (
-                    <p className="p-6 text-sm text-muted">Loading supplier returns...</p>
+                    <div className="p-6"><LoadingSkeleton variant="table" rows={4} /></div>
                   ) : supplierReturns.length === 0 ? (
                     <p className="p-6 text-sm text-muted">No supplier returns recorded yet.</p>
                   ) : (
@@ -992,7 +1001,7 @@ export function InventoryScreen() {
 
             <div className="rounded-[28px] border border-line bg-white p-5 xl:overflow-y-auto">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Supplier actions</p>
-              <h3 className="mt-1 text-xl font-bold">Return item to supplier</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><RotateCcw className="h-5 w-5 text-brand" aria-hidden="true" />Return item to supplier</h3>
               {canManageReturnStock ? (
                 <div className="mt-5 space-y-3">
                   <select
@@ -1040,7 +1049,7 @@ export function InventoryScreen() {
                     disabled={supplierSubmitting || !supplierOutletId || !supplierItemId || Number(supplierQty) <= 0}
                     className="btn-primary w-full disabled:opacity-50"
                   >
-                    {supplierSubmitting ? "Saving..." : "Return to supplier"}
+                    <span className="inline-flex items-center justify-center gap-2">{supplierSubmitting ? null : <RotateCcw className="h-4 w-4" aria-hidden="true" />}{supplierSubmitting ? "Saving..." : "Return to supplier"}</span>
                   </button>
                 </div>
               ) : (
@@ -1059,18 +1068,20 @@ export function InventoryScreen() {
               <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between xl:shrink-0">
                 <div>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Stock table</p>
-                  <h3 className="mt-1 text-xl font-bold">Live stock snapshot</h3>
+                  <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Live stock snapshot</h3>
                 </div>
                 <div className="flex flex-col gap-3 2xl:flex-row">
                   <div className="relative w-full md:w-72">
-                    <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-4 pr-11 text-sm outline-none ring-brand/30 transition focus:ring" />
+                    <input ref={stockSearchInputRef} value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search SKU, item, category, location, or scan barcode" className="w-full rounded-2xl border border-line bg-surface py-2.5 pl-10 pr-11 text-sm outline-none ring-brand/30 transition focus:ring" />
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
                       <BarcodeIconButton onClick={() => { setCameraScannerTarget("stock"); setCameraScannerOpen(true); }} label="Scan stock barcode" />
                     </div>
                   </div>
                   <select value={warehouseFilter} onChange={(event) => setWarehouseFilter(event.target.value)} className="rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm outline-none">
                     <option value="ALL">All locations</option>
-                    {[...warehouses, ...outlets].map((location) => <option key={location.id} value={location.name}>{location.name}</option>)}
+                    {warehouses.map((location) => <option key={`WAREHOUSE-${location.id}`} value={`WAREHOUSE:${location.id}`}>{location.name}</option>)}
+                    {outlets.map((location) => <option key={`OUTLET-${location.id}`} value={`OUTLET:${location.id}`}>{location.name}</option>)}
                   </select>
                   <button
                     type="button"
@@ -1085,6 +1096,8 @@ export function InventoryScreen() {
                   </button>
                 </div>
               </div>
+
+              {stockError && <p className="mt-3 text-sm font-medium text-rose-600">{stockError}</p>}
 
               <div className="mt-5 xl:flex-1 xl:min-h-0 overflow-hidden rounded-[24px] border border-line">
                 <div className="overflow-x-auto xl:h-full xl:overflow-y-auto">
@@ -1101,7 +1114,19 @@ export function InventoryScreen() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line bg-white">
-                      {pagedRows.map((row) => {
+                      {loading || stockLoading ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
+                            <LoadingSkeleton variant="table" rows={5} />
+                          </td>
+                        </tr>
+                      ) : pagedRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-4 py-10 text-center text-sm text-muted">
+                            No stock items found.
+                          </td>
+                        </tr>
+                      ) : pagedRows.map((row) => {
                         const outOfStock = row.quantity <= 0;
                         const lowStock = row.quantity > 0 && row.quantity <= row.minQuantity;
                         return (
@@ -1180,7 +1205,7 @@ export function InventoryScreen() {
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Item catalog</p>
-                      <h3 className="mt-1 text-xl font-bold">Edit item</h3>
+                      <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Pencil className="h-5 w-5 text-brand" aria-hidden="true" />Edit item</h3>
                     </div>
                     <button type="button" onClick={() => setEditingItemId(null)}
                       className="text-xs text-muted hover:text-ink transition">
@@ -1299,7 +1324,10 @@ export function InventoryScreen() {
                     </div>
                     {/* Min stock thresholds per location */}
                     {(() => {
-                      const itemRows = rows.filter((r) => r.itemId === editingItemId);
+                      const itemRows = editingStockRows.filter((r) => r.itemId === editingItemId);
+                      if (editingStockLoading) {
+                        return <p className="text-xs text-muted">Loading stock thresholds...</p>;
+                      }
                       if (editItemForm.type === "SERVICE" || itemRows.length === 0) return null;
                       return (
                         <div className="rounded-xl border border-line bg-surface p-3">
@@ -1335,7 +1363,7 @@ export function InventoryScreen() {
                         </div>
                       </div>
                       {tiersLoading ? (
-                        <p className="text-xs text-muted">Loading…</p>
+                        <LoadingSkeleton variant="list" rows={2} className="max-w-xs" />
                       ) : (
                         <>
                           {(() => {
@@ -1428,9 +1456,9 @@ export function InventoryScreen() {
                     </div>
                     )}
 
-                    <button type="button" onClick={handleItemUpdate} disabled={savingEdit}
+                    <button type="button" onClick={handleItemUpdate} disabled={savingEdit || editingStockLoading}
                       className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted">
-                      {savingEdit ? "Saving…" : "Save changes"}
+                      {savingEdit ? "Saving…" : editingStockLoading ? "Loading stock…" : "Save changes"}
                     </button>
                     <button type="button" onClick={() => setEditingItemId(null)}
                       className="btn-secondary w-full">
@@ -1441,7 +1469,7 @@ export function InventoryScreen() {
               ) : (
                 <>
                   <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Item catalog</p>
-                  <h3 className="mt-1 text-xl font-bold">Add item to system</h3>
+                  <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><PackagePlus className="h-5 w-5 text-brand" aria-hidden="true" />Add item to system</h3>
                   <div className="mt-5 space-y-3">
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item Code / SKU</p>
@@ -1618,7 +1646,8 @@ export function InventoryScreen() {
                           {allLocations.map((l) => (
                             <div key={l.id} className="flex items-center gap-2">
                               <p className="flex-1 truncate text-xs font-medium text-ink">
-                                {l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}
+                                {l.type === "WAREHOUSE" ? <Warehouse className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" /> : <Store className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />}
+                                {l.name}
                               </p>
                               <input
                                 type="number" min="0"
@@ -1638,7 +1667,7 @@ export function InventoryScreen() {
                       disabled={creatingItem}
                       className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted"
                     >
-                      {creatingItem ? "Creating item..." : "Create item"}
+                      <span className="inline-flex items-center justify-center gap-2">{creatingItem ? null : <Plus className="h-4 w-4" aria-hidden="true" />}{creatingItem ? "Creating item..." : "Create item"}</span>
                     </button>
                   </div>
                 </>
@@ -1653,7 +1682,7 @@ export function InventoryScreen() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">No inventory tracked</p>
-              <h3 className="mt-1 text-xl font-bold">Service catalog</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Wrench className="h-5 w-5 text-brand" aria-hidden="true" />Service catalog</h3>
               <p className="mt-1 text-sm text-muted">Services are available in POS and do not change stock quantities.</p>
             </div>
             <button
@@ -1664,11 +1693,13 @@ export function InventoryScreen() {
               }}
               className="btn-primary"
             >
-              Create service
+              <span className="inline-flex items-center gap-2"><Wrench className="h-4 w-4" aria-hidden="true" />Create service</span>
             </button>
           </div>
           <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-            {items.some((item) => item.type === "SERVICE") ? (
+            {loading ? (
+              <div className="p-5"><LoadingSkeleton variant="table" rows={4} /></div>
+            ) : items.some((item) => item.type === "SERVICE") ? (
               <table className="min-w-full divide-y divide-line text-sm">
                 <thead className="bg-surface text-left text-muted">
                   <tr>
@@ -1708,7 +1739,7 @@ export function InventoryScreen() {
           <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Catalog setup</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">New category</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />New category</h3>
               <div className="mt-5 space-y-3">
                 <input
                   value={createCategoryForm.name}
@@ -1742,9 +1773,11 @@ export function InventoryScreen() {
 
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">All categories</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">Category list</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Tags className="h-5 w-5 text-brand" aria-hidden="true" />Category list</h3>
               <div className="mt-4 space-y-2 xl:flex-1 xl:overflow-y-auto xl:pr-1">
-                {categories.length === 0 ? (
+                {loading ? (
+                  <LoadingSkeleton variant="list" rows={4} className="rounded-xl border border-dashed border-line bg-surface p-4" />
+                ) : categories.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No categories yet.</p>
                 ) : categories.map((cat) => (
                   <div key={cat.id} className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm">
@@ -1764,7 +1797,7 @@ export function InventoryScreen() {
           <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2 xl:flex-1 xl:min-h-0 xl:items-stretch">
             <div className="rounded-[28px] border border-line bg-white p-5">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Catalog setup</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">New brand</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />New brand</h3>
               <div className="mt-5 space-y-3">
                 <input
                   value={createBrandForm.name}
@@ -1795,9 +1828,11 @@ export function InventoryScreen() {
 
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">All brands</p>
-              <h3 className="mt-1 text-xl font-bold xl:shrink-0">Brand list</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold xl:shrink-0"><Award className="h-5 w-5 text-brand" aria-hidden="true" />Brand list</h3>
               <div className="mt-4 space-y-2 xl:flex-1 xl:overflow-y-auto xl:pr-1">
-                {brands.length === 0 ? (
+                {loading ? (
+                  <LoadingSkeleton variant="list" rows={4} className="rounded-xl border border-dashed border-line bg-surface p-4" />
+                ) : brands.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No brands yet.</p>
                 ) : brands.map((brand) => (
                   <div key={brand.id} className="rounded-xl border border-line bg-surface px-3 py-2.5 text-sm">
@@ -1818,13 +1853,14 @@ export function InventoryScreen() {
             {/* Left: settings + add-line form */}
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0 xl:overflow-y-auto">
               <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Bulk stock operation</p>
-              <h3 className="mt-1 text-xl font-bold">Restock batch</h3>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><PackagePlus className="h-5 w-5 text-brand" aria-hidden="true" />Restock batch</h3>
 
               {/* Mode selector */}
               <div className="mt-4 flex rounded-xl border border-line bg-surface p-0.5 gap-0.5">
                 {(["purchase", "adjust", "transfer"] as const).map((m) => (
                   <button key={m} type="button" onClick={() => { setRestockMode(m); setBulkLines([]); }}
-                    className={`flex-1 rounded-lg py-1.5 text-xs font-semibold capitalize transition ${restockMode === m ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}>
+                    className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold capitalize transition ${restockMode === m ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}>
+                    {m === "purchase" ? <Truck className="h-3.5 w-3.5" aria-hidden="true" /> : m === "adjust" ? <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />}
                     {m === "purchase" ? "Purchase" : m === "adjust" ? "Adjust" : "Transfer"}
                   </button>
                 ))}
@@ -1844,7 +1880,7 @@ export function InventoryScreen() {
                       onChange={(e) => { setSharedLocationId(e.target.value); setSharedLocationType("WAREHOUSE"); }}
                       className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                       <option value="">Select warehouse…</option>
-                      {warehouses.map((w) => <option key={w.id} value={w.id}>🏭 {w.name}</option>)}
+                      {warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                     </select>
                   </div>
                 )}
@@ -1856,7 +1892,7 @@ export function InventoryScreen() {
                         onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setSharedLocationId(e.target.value); if (l) setSharedLocationType(l.type); }}
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                         <option value="">Select source…</option>
-                        {allLocations.map((l) => <option key={l.id} value={l.id}>{l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}</option>)}
+                        {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                       </select>
                     </div>
                     <div>
@@ -1865,7 +1901,7 @@ export function InventoryScreen() {
                         onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setSharedToId(e.target.value); if (l) setSharedToType(l.type); }}
                         className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                         <option value="">Select destination…</option>
-                        {allLocations.filter((l) => l.id !== sharedLocationId).map((l) => <option key={l.id} value={l.id}>{l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}</option>)}
+                        {allLocations.filter((l) => l.id !== sharedLocationId).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                       </select>
                     </div>
                   </>
@@ -1874,7 +1910,7 @@ export function InventoryScreen() {
 
               {/* Divider */}
               <div className="my-4 border-t border-line" />
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted">Add item to batch</p>
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><Plus className="h-3.5 w-3.5" aria-hidden="true" />Add item to batch</p>
 
               <div className="mt-2 space-y-2">
                 {/* Searchable item combobox */}
@@ -1893,7 +1929,11 @@ export function InventoryScreen() {
                       <BarcodeIconButton onClick={() => { setCameraScannerTarget("restock-item"); setCameraScannerOpen(true); }} label="Scan restock item barcode" />
                     </div>
                   </div>
-                  {addItemOpen && (() => {
+                  {addItemOpen && loading ? (
+                    <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white p-2 shadow-lg">
+                      <LoadingSkeleton variant="list" rows={3} />
+                    </div>
+                  ) : addItemOpen && (() => {
                     const q = addItemSearch.trim().toLowerCase();
                     const stockItems = items.filter((item) => item.type !== "SERVICE");
                     const filtered = q
@@ -1962,7 +2002,7 @@ export function InventoryScreen() {
                     onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setAddLocId(e.target.value); if (l) setAddLocType(l.type); }}
                     className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
                     <option value="">Select location…</option>
-                    {allLocations.map((l) => <option key={l.id} value={l.id}>{l.type === "WAREHOUSE" ? "🏭" : "🏪"} {l.name}</option>)}
+                    {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
                   </select>
                 )}
 
@@ -1974,7 +2014,7 @@ export function InventoryScreen() {
                       placeholder="Unit cost (optional)"
                       className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none" />
                     {loadingTiers ? (
-                      <p className="text-xs text-muted">Loading tiers…</p>
+                      <LoadingSkeleton variant="list" rows={2} className="max-w-xs" />
                     ) : (
                       <>
                         <select value={addTierMode} onChange={(e) => { setAddTierMode(e.target.value as "none" | "existing" | "new"); setAddExistingTierId(""); }}
@@ -2048,11 +2088,11 @@ export function InventoryScreen() {
               </div>
 
               {/* Low-stock quick-add reference */}
-              {bulkLines.length === 0 && rows.filter((r) => r.quantity <= r.minQuantity).length > 0 && (
+              {bulkLines.length === 0 && lowStockSuggestions.length > 0 && (
                 <div className="mt-4 xl:shrink-0">
                   <p className="text-xs font-medium text-muted mb-2">Quick-add low-stock items:</p>
                   <div className="flex flex-wrap gap-2">
-                    {rows.filter((r) => r.quantity <= r.minQuantity).slice(0, 8).map((r) => (
+                    {lowStockSuggestions.map((r) => (
                       <button key={`${r.locationType}-${r.id}`} type="button"
                         onClick={() => addLowStockToBatch(r)}
                         className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-medium text-rose-700 transition hover:bg-rose-100">
@@ -2124,7 +2164,7 @@ export function InventoryScreen() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Restock item</p>
-                <h3 className="mt-1 text-xl font-bold">Add new item</h3>
+                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Plus className="h-5 w-5 text-brand" aria-hidden="true" />Add new item</h3>
               </div>
               <button type="button" onClick={() => setNewRestockItemOpen(false)} className="h-8 w-8 rounded-lg border border-line text-muted">×</button>
             </div>

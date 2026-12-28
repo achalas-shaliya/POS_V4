@@ -67,6 +67,7 @@ router.get('/outlets/:id/stock', authorize('inventory:read'), ctrl.getOutletStoc
 // ---------------------------------------------------------------------------
 // Stock operations
 // ---------------------------------------------------------------------------
+router.get('/stock', authorize('inventory:read'), ctrl.getInventoryStock);
 router.post(
   '/purchases',
   authorize('inventory:manage'),

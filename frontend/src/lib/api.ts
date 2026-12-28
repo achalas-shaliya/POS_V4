@@ -20,6 +20,8 @@ type ApiEnvelope<T> = {
     page: number;
     limit: number;
     totalPages: number;
+    totalUnits?: number;
+    lowStockCount?: number;
   };
 };
 
@@ -81,6 +83,8 @@ export type UserRecord = {
   fullName: string;
   phone?: string | null;
   isActive?: boolean;
+  totpEnabled?: boolean;
+  totpEnrolledAt?: string | null;
   role?: {
     id: string;
     name: string;
@@ -172,6 +176,20 @@ export type StockRow = {
   item: ItemRecord;
   warehouse?: WarehouseRecord;
   outlet?: OutletRecord;
+};
+
+export type InventoryStockRow = {
+  id: string;
+  itemId: string;
+  sku: string;
+  barcode: string | null;
+  name: string;
+  category: string;
+  locationType: "WAREHOUSE" | "OUTLET";
+  locationId: string;
+  locationName: string;
+  quantity: number;
+  minQuantity: number;
 };
 
 export type CustomerRecord = {
@@ -817,6 +835,8 @@ export const api = {
       isActive?: boolean;
     },
   ) => request<UserRecord>(`/auth/users/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
+  resetUserTotp: (id: string) =>
+    request<{ enabled: boolean; enrolledAt: string | null }>(`/auth/users/${id}/totp/reset`, { method: "POST", body: "{}" }),
 
   listRoles: () => request<Role[]>("/auth/roles"),
   listPermissions: () => request<Permission[]>("/auth/permissions"),
@@ -906,6 +926,15 @@ export const api = {
     requestPaginated<StockRow>(`/inventory/warehouses/${id}/stock`, { page: 1, limit: 100, ...params }),
   getOutletStock: (id: string, params?: { page?: number; limit?: number; search?: string; lowStockOnly?: boolean }) =>
     requestPaginated<StockRow>(`/inventory/outlets/${id}/stock`, { page: 1, limit: 100, ...params }),
+  getInventoryStock: (params?: {
+    page?: number;
+    limit?: number;
+    search?: string;
+    lowStockOnly?: boolean;
+    locationType?: "WAREHOUSE" | "OUTLET";
+    locationId?: string;
+    itemId?: string;
+  }) => requestPaginated<InventoryStockRow>("/inventory/stock", { page: 1, limit: 100, ...params }),
 
   purchaseStock: (payload: {
     warehouseId: string;

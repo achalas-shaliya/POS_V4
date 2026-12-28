@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChangeEvent } from "react";
+import { Banknote, CalendarDays, CheckCircle2, CreditCard, Smartphone, X, type LucideIcon } from "lucide-react";
 
 type PaymentValues = {
   cash: string;
@@ -23,10 +24,10 @@ type PaymentModalProps = {
   onConfirm: () => Promise<void> | void;
 };
 
-const methods: Array<{ key: keyof PaymentValues; label: string; hint: string }> = [
-  { key: "cash", label: "Cash", hint: "Drawer payment" },
-  { key: "card", label: "Card", hint: "POS terminal" },
-  { key: "mobile", label: "Mobile", hint: "Wallet or transfer" },
+const methods: Array<{ key: keyof PaymentValues; label: string; hint: string; icon: LucideIcon }> = [
+  { key: "cash", label: "Cash", hint: "Drawer payment", icon: Banknote },
+  { key: "card", label: "Card", hint: "POS terminal", icon: CreditCard },
+  { key: "mobile", label: "Mobile", hint: "Wallet or transfer", icon: Smartphone },
 ];
 
 const asMoney = (value: number) => `Rs. ${value.toFixed(2)}`;
@@ -65,14 +66,14 @@ export function PaymentModal({
         <div className="flex items-center justify-between border-b border-line px-6 py-5">
           <div>
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Checkout</p>
-            <h3 className="mt-1 text-2xl font-bold">Mixed payment</h3>
+            <h3 className="mt-1 flex items-center gap-2 text-2xl font-bold"><CreditCard className="h-6 w-6 text-brand" aria-hidden="true" />Mixed payment</h3>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full border border-line px-3 py-1 text-sm font-medium text-muted transition hover:border-brand hover:text-brand"
+            className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-sm font-medium text-muted transition hover:border-brand hover:text-brand"
           >
-            Close
+            <X className="h-4 w-4" aria-hidden="true" />Close
           </button>
         </div>
 
@@ -84,7 +85,7 @@ export function PaymentModal({
             </label>}
             {credit && onDueDateChange && (
               <label className="block rounded-2xl border border-line bg-white p-4 text-sm">
-                <span className="font-semibold">Expected settlement date</span>
+                <span className="flex items-center gap-1.5 font-semibold"><CalendarDays className="h-4 w-4 text-brand" aria-hidden="true" />Expected settlement date</span>
                 <input type="date" value={dueDate} onChange={(event) => onDueDateChange(event.target.value)} className="mt-2 w-full rounded-xl border border-line bg-surface px-3 py-2" />
                 <span className="mt-2 block text-xs text-muted">Customer name and phone are required. Returns and voids are unavailable for credit sales.</span>
               </label>
@@ -93,7 +94,7 @@ export function PaymentModal({
               <div key={method.key} className="rounded-2xl border border-line bg-white p-4">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="font-semibold">{method.label}</h4>
+                    <h4 className="flex items-center gap-2 font-semibold"><method.icon className="h-4 w-4 text-brand" aria-hidden="true" />{method.label}</h4>
                     <p className="text-sm text-muted">{method.hint}</p>
                   </div>
                   <span className="rounded-full bg-brand/10 px-2 py-1 text-xs font-semibold text-brand">
@@ -142,7 +143,7 @@ export function PaymentModal({
               disabled={submitting || (credit ? !dueDate || paid >= total : paid < total)}
               className="btn-primary mt-6 w-full disabled:cursor-not-allowed disabled:bg-muted"
             >
-              {submitting ? "Processing..." : credit ? "Confirm credit sale" : "Confirm payment"}
+              <span className="inline-flex items-center justify-center gap-2">{submitting ? null : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}{submitting ? "Processing..." : credit ? "Confirm credit sale" : "Confirm payment"}</span>
             </button>
           </aside>
         </div>

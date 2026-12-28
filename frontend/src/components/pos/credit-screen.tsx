@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
+import { Banknote, ChevronLeft, ChevronRight, CreditCard, History, MessageCircle, ReceiptText, Search, Send } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, type SaleReceipt } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -120,17 +122,17 @@ export function CreditScreen() {
       <section className="card space-y-4 p-5">
         <div>
           <p className="font-mono text-xs uppercase tracking-widest text-muted">Point of Sale</p>
-          <h1 className="mt-1 text-xl font-bold">Credit Sales</h1>
+          <h1 className="mt-1 flex items-center gap-2 text-xl font-bold"><CreditCard className="h-5 w-5 text-brand" aria-hidden="true" />Credit Sales</h1>
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
-          <input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search customer, phone or receipt" className="rounded-xl border border-line px-3 py-2 text-sm" />
+          <div className="relative"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" aria-hidden="true" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Search customer, phone or receipt" className="w-full rounded-xl border border-line py-2 pl-10 pr-3 text-sm" /></div>
           <select value={status} onChange={(event) => { setStatus(event.target.value as "outstanding" | "settled" | "all"); setPage(1); }} className="rounded-xl border border-line px-3 py-2 text-sm">
             <option value="outstanding">Outstanding</option>
             <option value="settled">Settled</option>
             <option value="all">All credit sales</option>
           </select>
         </div>
-        {loading ? <p className="text-sm text-muted">Loading…</p> : sales.length === 0 ? <p className="text-sm text-muted">No credit sales found.</p> : (
+        {loading ? <div className="p-4"><LoadingSkeleton variant="table" rows={5} /></div> : sales.length === 0 ? <p className="text-sm text-muted">No credit sales found.</p> : (
           <div className="space-y-2">
             {sales.map((sale) => {
               const balance = Number(sale.creditBalance ?? 0);
@@ -146,14 +148,14 @@ export function CreditScreen() {
           </div>
         )}
         <div className="flex items-center justify-between text-sm">
-          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="btn-secondary disabled:opacity-50">Previous</button>
+          <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)} className="inline-flex items-center gap-1.5 btn-secondary disabled:opacity-50"><ChevronLeft className="h-4 w-4" aria-hidden="true" />Previous</button>
           <span>Page {page} / {totalPages}</span>
-          <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="btn-secondary disabled:opacity-50">Next</button>
+          <button type="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)} className="inline-flex items-center gap-1.5 btn-secondary disabled:opacity-50">Next<ChevronRight className="h-4 w-4" aria-hidden="true" /></button>
         </div>
       </section>
 
       <section className="card space-y-4 p-5">
-        <h2 className="text-lg font-bold">Credit details</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold"><ReceiptText className="h-5 w-5 text-brand" aria-hidden="true" />Credit details</h2>
         {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
         {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
         {!selected ? <p className="text-sm text-muted">Select a credit sale to see its payments.</p> : (
@@ -168,30 +170,30 @@ export function CreditScreen() {
               {selected.creditSettledAt && <p><strong>Settled:</strong> {new Date(selected.creditSettledAt).toLocaleString()}</p>}
             </div>
             <div className="space-y-2 border-t border-line pt-4">
-              <h3 className="font-semibold">Payment history</h3>
+              <h3 className="flex items-center gap-2 font-semibold"><History className="h-4 w-4 text-brand" aria-hidden="true" />Payment history</h3>
               {selected.payments.length === 0 ? <p className="text-sm text-muted">No payments yet.</p> : selected.payments.map((payment) => (
                 <p key={payment.id} className="text-sm">{payment.txNo} · {payment.legs.map((leg) => `${leg.method} ${money(leg.amount)}`).join(", ")}</p>
               ))}
             </div>
             {Number(selected.creditBalance) > 0 && hasPermission("payments:create") && (
               <div className="space-y-2 border-t border-line pt-4">
-                <h3 className="font-semibold">Record installment</h3>
+                <h3 className="flex items-center gap-2 font-semibold"><Banknote className="h-4 w-4 text-brand" aria-hidden="true" />Record installment</h3>
                 <p className="text-xs text-muted">An open register at this sale’s outlet is required.</p>
                 <div className="flex gap-2">
                   <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" placeholder="Amount" className="min-w-0 flex-1 rounded-xl border border-line px-3 py-2 text-sm" />
                   <select value={method} onChange={(event) => setMethod(event.target.value as "CASH" | "CARD")} className="rounded-xl border border-line px-3 py-2 text-sm"><option value="CASH">Cash</option><option value="CARD">Card</option></select>
-                  <button type="button" onClick={() => void recordPayment()} disabled={busy} className="btn-primary disabled:opacity-50">Record</button>
+                  <button type="button" onClick={() => void recordPayment()} disabled={busy} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-50"><Banknote className="h-4 w-4" aria-hidden="true" />Record</button>
                 </div>
               </div>
             )}
             {Number(selected.creditBalance) > 0 && hasPermission("inventory:manage") && (
               <div className="space-y-2 border-t border-line pt-4">
-                {reminder === null ? <button type="button" onClick={prepareReminder} className="btn-secondary">Review WhatsApp reminder</button> : (
+                {reminder === null ? <button type="button" onClick={prepareReminder} className="inline-flex items-center gap-2 btn-secondary"><MessageCircle className="h-4 w-4" aria-hidden="true" />Review WhatsApp reminder</button> : (
                   <>
                     <p className="text-sm">To: {selected.customer?.phone}</p>
                     <textarea value={reminder} onChange={(event) => setReminder(event.target.value)} maxLength={4000} className="min-h-32 w-full rounded-xl border border-line p-3 text-sm" />
                     <p className="text-xs text-muted">Free-text messages may be rejected outside WhatsApp’s customer-service window.</p>
-                    <div className="flex gap-2"><button type="button" onClick={() => void sendReminder()} disabled={busy || !reminder.trim()} className="btn-primary disabled:opacity-50">Send reminder</button><button type="button" onClick={() => setReminder(null)} className="btn-secondary">Cancel</button></div>
+                    <div className="flex gap-2"><button type="button" onClick={() => void sendReminder()} disabled={busy || !reminder.trim()} className="inline-flex items-center gap-1.5 btn-primary disabled:opacity-50"><Send className="h-4 w-4" aria-hidden="true" />Send reminder</button><button type="button" onClick={() => setReminder(null)} className="btn-secondary">Cancel</button></div>
                   </>
                 )}
               </div>

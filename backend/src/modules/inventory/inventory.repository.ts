@@ -1,5 +1,5 @@
 import { prisma } from '../../config/database';
-import type { Prisma } from '../../generated/prisma/client';
+import { Prisma } from '../../generated/prisma/client';
 import { ItemType, LocationType, MovementType } from '../../generated/prisma/enums';
 import type {
   CreateItemInput,
@@ -9,6 +9,7 @@ import type {
   CreateWarehouseInput,
   CreateOutletInput,
   UpdateOutletInput,
+  InventoryStockInput,
 } from './inventory.schema';
 
 // Shorthand for transaction client
@@ -276,6 +277,116 @@ export const getOutletStock = (
     }),
     prisma.outletStock.count({ where }),
   ]);
+};
+
+export const getInventoryStockPage = async (input: InventoryStockInput, skip: number, take: number) => {
+  const search = input.search?.trim();
+  const searchPattern = search ? `%${search}%` : undefined;
+  const locationFilter = (locationType: 'WAREHOUSE' | 'OUTLET') =>
+    input.locationId && (!input.locationType || input.locationType === locationType)
+      ? Prisma.sql`AND loc.id = ${input.locationId}`
+      : Prisma.empty;
+  const searchFilter = searchPattern
+    ? Prisma.sql`AND (
+        LOWER(i.name) LIKE LOWER(${searchPattern})
+        OR LOWER(i.sku) LIKE LOWER(${searchPattern})
+        OR LOWER(i.barcode) LIKE LOWER(${searchPattern})
+        OR LOWER(c.name) LIKE LOWER(${searchPattern})
+        OR LOWER(loc.name) LIKE LOWER(${searchPattern})
+      )`
+    : Prisma.empty;
+  const itemFilter = input.itemId ? Prisma.sql`AND i.id = ${input.itemId}` : Prisma.empty;
+  const lowStockFilter = input.lowStockOnly
+    ? Prisma.sql`WHERE inventory_stock.quantity <= inventory_stock.minQuantity`
+    : Prisma.empty;
+
+  const warehouseRows = Prisma.sql`
+    SELECT
+      stock.id AS id,
+      i.id AS itemId,
+      i.sku AS sku,
+      i.barcode AS barcode,
+      i.name AS name,
+      COALESCE(c.name, 'General') AS category,
+      'WAREHOUSE' AS locationType,
+      loc.id AS locationId,
+      loc.name AS locationName,
+      stock.quantity AS quantity,
+      stock.min_quantity AS minQuantity
+    FROM warehouse_stock stock
+    INNER JOIN items i ON i.id = stock.item_id
+    INNER JOIN warehouses loc ON loc.id = stock.warehouse_id AND loc.is_active = true
+    LEFT JOIN categories c ON c.id = i.category_id
+    WHERE i.type <> 'SERVICE'
+      ${input.locationType === 'OUTLET' ? Prisma.sql`AND 1 = 0` : locationFilter('WAREHOUSE')}
+      ${searchFilter}
+      ${itemFilter}
+  `;
+  const outletRows = Prisma.sql`
+    SELECT
+      stock.id AS id,
+      i.id AS itemId,
+      i.sku AS sku,
+      i.barcode AS barcode,
+      i.name AS name,
+      COALESCE(c.name, 'General') AS category,
+      'OUTLET' AS locationType,
+      loc.id AS locationId,
+      loc.name AS locationName,
+      stock.quantity AS quantity,
+      stock.min_quantity AS minQuantity
+    FROM outlet_stock stock
+    INNER JOIN items i ON i.id = stock.item_id
+    INNER JOIN outlets loc ON loc.id = stock.outlet_id AND loc.is_active = true
+    LEFT JOIN categories c ON c.id = i.category_id
+    WHERE i.type <> 'SERVICE'
+      ${input.locationType === 'WAREHOUSE' ? Prisma.sql`AND 1 = 0` : locationFilter('OUTLET')}
+      ${searchFilter}
+      ${itemFilter}
+  `;
+  const allRows = Prisma.sql`
+    SELECT * FROM (
+      ${warehouseRows}
+      UNION ALL
+      ${outletRows}
+    ) AS inventory_stock
+    ${lowStockFilter}
+  `;
+
+  const [data, aggregates] = await prisma.$transaction([
+    prisma.$queryRaw<{
+      id: string;
+      itemId: string;
+      sku: string;
+      barcode: string | null;
+      name: string;
+      category: string;
+      locationType: 'WAREHOUSE' | 'OUTLET';
+      locationId: string;
+      locationName: string;
+      quantity: number;
+      minQuantity: number;
+    }[]>(Prisma.sql`
+      SELECT * FROM (${allRows}) AS paged_stock
+      ORDER BY name ASC, locationName ASC, locationType ASC, id ASC
+      LIMIT ${take} OFFSET ${skip}
+    `),
+    prisma.$queryRaw<{ total: number; totalUnits: number; lowStockCount: number }[]>(Prisma.sql`
+      SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(quantity), 0) AS totalUnits,
+        COALESCE(SUM(CASE WHEN quantity <= minQuantity THEN 1 ELSE 0 END), 0) AS lowStockCount
+      FROM (${allRows}) AS stock_summary
+    `),
+  ]);
+  const summary = aggregates[0] ?? { total: 0, totalUnits: 0, lowStockCount: 0 };
+
+  return {
+    data,
+    total: Number(summary.total),
+    totalUnits: Number(summary.totalUnits),
+    lowStockCount: Number(summary.lowStockCount),
+  };
 };
 
 // ---------------------------------------------------------------------------
