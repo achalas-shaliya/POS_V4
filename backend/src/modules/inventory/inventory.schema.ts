@@ -9,7 +9,7 @@ export const createItemSchema = z.object({
   barcode: z.string().trim().min(1).max(100).optional().nullable(),
   name: z.string().min(1).max(150),
   description: z.string().max(1000).optional(),
-  type: z.enum(['ACCESSORY', 'SPARE_PART', 'TOOL']).default('ACCESSORY'),
+  type: z.enum(['ACCESSORY', 'SPARE_PART', 'TOOL', 'SERVICE']).default('ACCESSORY'),
   unit: z.enum(['PIECE', 'BOX', 'SET', 'PAIR']).default('PIECE'),
   costPrice: z.number().nonnegative(),
   sellingPrice: z.number().nonnegative(),
@@ -21,7 +21,7 @@ export const createItemSchema = z.object({
 export const updateItemSchema = createItemSchema.partial();
 
 export const listItemsSchema = paginationSchema.extend({
-  type: z.enum(['ACCESSORY', 'SPARE_PART', 'TOOL']).optional(),
+  type: z.enum(['ACCESSORY', 'SPARE_PART', 'TOOL', 'SERVICE']).optional(),
   categoryId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
   isActive: z.coerce.boolean().optional(),

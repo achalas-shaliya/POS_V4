@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError, notFound, conflict } from '../../shared/middleware/errorHandler';
-import { LocationType, MovementType } from '../../generated/prisma/enums';
+import { ItemType, LocationType, MovementType } from '../../generated/prisma/enums';
 import * as repo from './inventory.repository';
 import type {
   CreateItemInput,
@@ -21,6 +21,12 @@ import type {
   UpdatePriceTierInput,
 } from './inventory.schema';
 import { getPaginationArgs } from '../../shared/utils/pagination';
+
+const assertStockTrackedItem = (item: { type: ItemType }) => {
+  if (item.type === ItemType.SERVICE) {
+    throw new AppError('Service items do not have inventory stock.', 400);
+  }
+};
 
 // ---------------------------------------------------------------------------
 // Items
@@ -86,6 +92,9 @@ export const createItem = async (data: CreateItemInput) => {
 export const updateItem = async (id: string, data: UpdateItemInput) => {
   const item = await repo.findItemById(id);
   if (!item) throw notFound('Item');
+  if (data.type !== undefined && (item.type === ItemType.SERVICE) !== (data.type === ItemType.SERVICE)) {
+    throw new AppError('An item cannot be changed between service and stock-tracked types.', 400);
+  }
 
   if (data.sku && data.sku !== item.sku) {
     const skuTaken = await repo.findItemBySku(data.sku);
@@ -267,6 +276,7 @@ export const purchaseStock = async (data: PurchaseStockInput, userId: string) =>
   if (!warehouse) throw notFound('Warehouse');
   if (!item) throw notFound('Item');
   if (!item.isActive) throw new AppError('Item is inactive', 400);
+  assertStockTrackedItem(item);
 
   // Validate tier if provided
   if (data.tierId) {
@@ -328,6 +338,7 @@ export const transferStock = async (data: TransferStockInput, userId: string) =>
   if (!toLocation) throw notFound(`Destination ${data.toType.toLowerCase()}`);
   if (!item) throw notFound('Item');
   if (!item.isActive) throw new AppError('Item is inactive', 400);
+  assertStockTrackedItem(item);
 
   await prisma.$transaction(async (tx) => {
     // Read and validate source stock within the transaction
@@ -385,6 +396,7 @@ export const adjustStock = async (data: AdjustStockInput, userId: string) => {
 
   if (!location) throw notFound(data.locationType.charAt(0) + data.locationType.slice(1).toLowerCase());
   if (!item) throw notFound('Item');
+  assertStockTrackedItem(item);
 
   await prisma.$transaction(async (tx) => {
     // Get current stock within tx
@@ -423,6 +435,10 @@ export const adjustStock = async (data: AdjustStockInput, userId: string) => {
 // ---------------------------------------------------------------------------
 
 export const setMinStock = async (data: SetMinStockInput) => {
+  const item = await repo.findItemById(data.itemId);
+  if (!item) throw notFound('Item');
+  assertStockTrackedItem(item);
+
   if (data.locationType === 'WAREHOUSE') {
     const wh = await repo.findWarehouseById(data.locationId);
     if (!wh) throw notFound('Warehouse');
@@ -444,6 +460,10 @@ export const deductSaleStock = async (
   userId: string,
   saleId?: string,
 ) => {
+  const item = await repo.findItemById(itemId);
+  if (!item) throw notFound('Item');
+  assertStockTrackedItem(item);
+
   await prisma.$transaction(async (tx) => {
     const stock = await repo.getOutletStockInTx(tx, outletId, itemId);
     if (!stock || stock.quantity < quantity) {
@@ -487,6 +507,7 @@ export const listMovements = async (input: ListMovementsInput) => {
 export const listPriceTiers = async (itemId: string, includeArchived = false) => {
   const item = await repo.findItemById(itemId);
   if (!item) throw notFound('Item');
+  if (item.type === ItemType.SERVICE) return [];
   return includeArchived
     ? repo.findAllTiersByItemId(itemId)
     : repo.findActiveTiersByItemId(itemId);
@@ -500,6 +521,7 @@ export const createPriceTier = async (
   const item = await repo.findItemById(itemId);
   if (!item) throw notFound('Item');
   if (!item.isActive) throw new AppError('Item is inactive', 400);
+  assertStockTrackedItem(item);
 
   return prisma.$transaction((tx) =>
     repo.createPriceTier(tx, {

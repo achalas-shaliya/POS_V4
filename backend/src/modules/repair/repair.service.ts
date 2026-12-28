@@ -221,6 +221,9 @@ export const addPart = async (
   const item = await invRepo.findItemById(input.itemId);
   if (!item) throw notFound('Item');
   if (!item.isActive) throw new AppError('Item is inactive', 400);
+  if (item.type === 'SERVICE') {
+    throw new AppError('Service items cannot be added as repair parts', 400);
+  }
 
   const sellingPrice = Number(item.sellingPrice);
   const unitCost = input.unitCost ?? Math.max(0, sellingPrice);

@@ -17,7 +17,7 @@ import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 
-type ItemType = "ACCESSORY" | "SPARE_PART" | "TOOL";
+type ItemType = "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE";
 type UnitType = "PIECE" | "BOX" | "SET" | "PAIR";
 
 type CreateItemForm = {
@@ -44,7 +44,7 @@ type CreateBrandForm = {
   description: string;
 };
 
-const ITEM_TYPES: ItemType[] = ["ACCESSORY", "SPARE_PART", "TOOL"];
+const ITEM_TYPES: ItemType[] = ["ACCESSORY", "SPARE_PART", "TOOL", "SERVICE"];
 const UNIT_TYPES: UnitType[] = ["PIECE", "BOX", "SET", "PAIR"];
 
 const inferCategoryId = (name: string, categories: CategoryRecord[]) => {
@@ -179,7 +179,7 @@ export function InventoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [tablePage, setTablePage] = useState(1);
-  const [activeTab, setActiveTab] = useState<"return-stock" | "stock" | "category" | "brand" | "restock">("stock");
+  const [activeTab, setActiveTab] = useState<"return-stock" | "stock" | "services" | "category" | "brand" | "restock">("stock");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
   const [cameraScannerTarget, setCameraScannerTarget] = useState<"stock" | "edit-barcode" | "create-barcode" | "modal-barcode" | "restock-item">("stock");
@@ -349,7 +349,7 @@ export function InventoryScreen() {
         setOutlets(outletData);
         setItems(itemData);
         setSupplierOutletId((current) => current || outletData[0]?.id || "");
-        setSupplierItemId((current) => current || itemData[0]?.id || "");
+        setSupplierItemId((current) => current || itemData.find((item) => item.type !== "SERVICE")?.id || "");
         setCategories(categoryData);
         setBrands(brandData);
         setCreateItemForm((current) => ({
@@ -445,16 +445,18 @@ export function InventoryScreen() {
         ...warehouseData.map((w) => ({ id: w.id, type: "WAREHOUSE" as const })),
         ...outletData.map((o) => ({ id: o.id, type: "OUTLET" as const })),
       ];
-      await Promise.all(
-        allLocs
-          .filter((l) => createMinValues[l.id] && createMinValues[l.id] !== "")
-          .map((l) => {
-            const minQty = parseInt(createMinValues[l.id], 10);
-            if (!isNaN(minQty) && minQty >= 0) {
-              return api.setMinStock({ locationType: l.type, locationId: l.id, itemId: created.id, minQuantity: minQty });
-            }
-          })
-      );
+      if (createItemForm.type !== "SERVICE") {
+        await Promise.all(
+          allLocs
+            .filter((l) => createMinValues[l.id] && createMinValues[l.id] !== "")
+            .map((l) => {
+              const minQty = parseInt(createMinValues[l.id], 10);
+              if (!isNaN(minQty) && minQty >= 0) {
+                return api.setMinStock({ locationType: l.type, locationId: l.id, itemId: created.id, minQuantity: minQty });
+              }
+            })
+        );
+      }
       setCreateMinValues({});
 
       setItems(itemRows);
@@ -869,6 +871,13 @@ export function InventoryScreen() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab("services")}
+            className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "services" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
+          >
+            Services {items.filter((item) => item.type === "SERVICE").length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{items.filter((item) => item.type === "SERVICE").length}</span>}
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab("category")}
             className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "category" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
           >
@@ -1000,7 +1009,7 @@ export function InventoryScreen() {
                     onChange={(e) => setSupplierItemId(e.target.value)}
                     className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
                   >
-                    {items.map((item) => (
+                    {items.filter((item) => item.type !== "SERVICE").map((item) => (
                       <option key={item.id} value={item.id}>{item.name} ({item.sku})</option>
                     ))}
                   </select>
@@ -1222,7 +1231,15 @@ export function InventoryScreen() {
                         <select value={editItemForm.type}
                           onChange={(e) => setEditItemForm((f) => ({ ...f, type: e.target.value as ItemType }))}
                           className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
-                          {ITEM_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
+                          {ITEM_TYPES.map((t) => (
+                            <option
+                              key={t}
+                              value={t}
+                              disabled={(editItemForm.type === "SERVICE") !== (t === "SERVICE")}
+                            >
+                              {t}
+                            </option>
+                          ))}
                         </select>
                       </label>
                       <label className="block">
@@ -1234,6 +1251,9 @@ export function InventoryScreen() {
                         </select>
                       </label>
                     </div>
+                    {editItemForm.type === "SERVICE" && (
+                      <p className="text-xs text-muted">Service items do not use inventory stock or price tiers.</p>
+                    )}
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="block">
                         <span className="mb-1 block text-xs text-muted">Category</span>
@@ -1280,7 +1300,7 @@ export function InventoryScreen() {
                     {/* Min stock thresholds per location */}
                     {(() => {
                       const itemRows = rows.filter((r) => r.itemId === editingItemId);
-                      if (itemRows.length === 0) return null;
+                      if (editItemForm.type === "SERVICE" || itemRows.length === 0) return null;
                       return (
                         <div className="rounded-xl border border-line bg-surface p-3">
                           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Min stock by location</p>
@@ -1303,8 +1323,8 @@ export function InventoryScreen() {
                         </div>
                       );
                     })()}
-                    {/* Price Tiers */}
-                    <div className="rounded-xl border border-line bg-surface p-3">
+                    {editItemForm.type !== "SERVICE" && (
+                      <div className="rounded-xl border border-line bg-surface p-3">
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-xs font-semibold uppercase tracking-wide text-muted">Price Tiers</p>
                         <div className="flex items-center gap-2">
@@ -1406,6 +1426,7 @@ export function InventoryScreen() {
                         </>
                       )}
                     </div>
+                    )}
 
                     <button type="button" onClick={handleItemUpdate} disabled={savingEdit}
                       className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted">
@@ -1513,6 +1534,9 @@ export function InventoryScreen() {
                         </select>
                       </label>
                     </div>
+                    {createItemForm.type === "SERVICE" && (
+                      <p className="text-xs text-muted">Service items are sold in POS without stock tracking.</p>
+                    )}
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="block">
                         <span className="mb-1 block text-xs text-muted">Category</span>
@@ -1587,7 +1611,7 @@ export function InventoryScreen() {
                       />
                     </div>
                     {/* Min stock by location */}
-                    {allLocations.length > 0 && (
+                    {createItemForm.type !== "SERVICE" && allLocations.length > 0 && (
                       <div className="rounded-xl border border-line bg-surface p-3">
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Min stock by location <span className="normal-case font-normal">(optional)</span></p>
                         <div className="space-y-2">
@@ -1622,6 +1646,60 @@ export function InventoryScreen() {
             </div>
           </div>
         </div>
+      )}
+
+      {activeTab === "services" && (
+        <section className="min-w-0 rounded-[28px] border border-line bg-white p-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">No inventory tracked</p>
+              <h3 className="mt-1 text-xl font-bold">Service catalog</h3>
+              <p className="mt-1 text-sm text-muted">Services are available in POS and do not change stock quantities.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCreateItemForm((current) => ({ ...current, type: "SERVICE" }));
+                setActiveTab("stock");
+              }}
+              className="btn-primary"
+            >
+              Create service
+            </button>
+          </div>
+          <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
+            {items.some((item) => item.type === "SERVICE") ? (
+              <table className="min-w-full divide-y divide-line text-sm">
+                <thead className="bg-surface text-left text-muted">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">SKU</th>
+                    <th className="px-4 py-3 font-medium">Service</th>
+                    <th className="px-4 py-3 font-medium">Category</th>
+                    <th className="px-4 py-3 text-right font-medium">Price</th>
+                    <th className="px-4 py-3 text-right font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {items.filter((item) => item.type === "SERVICE").map((item) => (
+                    <tr key={item.id}>
+                      <td className="px-4 py-3 font-mono text-xs">{item.sku}</td>
+                      <td className="px-4 py-3 font-medium">{item.name}</td>
+                      <td className="px-4 py-3 text-muted">{item.category?.name ?? "—"}</td>
+                      <td className="px-4 py-3 text-right font-semibold">Rs. {Number(item.sellingPrice ?? 0).toFixed(2)}</td>
+                      <td className="px-4 py-3 text-right">
+                        <button type="button" onClick={() => openEditItem(item)} className="rounded-lg border border-line bg-surface px-3 py-2 text-xs font-medium text-muted hover:border-brand hover:text-brand">
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="p-5 text-sm text-muted">No services yet. Create one with type SERVICE to sell it through POS.</p>
+            )}
+          </div>
+        </section>
       )}
 
       {/* Tab: Category */}
@@ -1817,9 +1895,10 @@ export function InventoryScreen() {
                   </div>
                   {addItemOpen && (() => {
                     const q = addItemSearch.trim().toLowerCase();
+                    const stockItems = items.filter((item) => item.type !== "SERVICE");
                     const filtered = q
-                      ? items.filter((it) => it.name.toLowerCase().includes(q) || it.sku.toLowerCase().includes(q) || it.barcode?.toLowerCase().includes(q))
-                      : items;
+                      ? stockItems.filter((it) => it.name.toLowerCase().includes(q) || it.sku.toLowerCase().includes(q) || it.barcode?.toLowerCase().includes(q))
+                      : stockItems;
                     const totalQty = rows.reduce<Record<string, number>>((acc, r) => {
                       acc[r.itemId] = (acc[r.itemId] ?? 0) + r.quantity;
                       return acc;

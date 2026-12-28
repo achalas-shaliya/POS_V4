@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError, notFound, conflict } from '../../shared/middleware/errorHandler';
-import { ReturnStatus, ReturnReason, SaleStatus, MovementType, LocationType } from '../../generated/prisma/enums';
+import { ItemType, ReturnStatus, ReturnReason, SaleStatus, MovementType, LocationType } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './returns.repository';
 import * as invRepo from '../inventory/inventory.repository';
@@ -124,6 +124,12 @@ export const approveReturn = async (
   await prisma.$transaction(async (tx) => {
     // Restore outlet stock and create RETURN movements for each line
     for (const line of saleReturn.items) {
+      const item = await tx.item.findUnique({
+        where: { id: line.itemId },
+        select: { type: true },
+      });
+      if (item?.type === ItemType.SERVICE) continue;
+
       await invRepo.upsertOutletStock(tx, saleReturn.outletId, line.itemId, line.quantity);
 
       // Restore tier quantity if the original sale line was tied to a tier
@@ -239,6 +245,9 @@ export const createSupplierReturn = async (input: CreateSupplierReturnInput, use
 
   if (!outlet || !outlet.isActive) throw notFound('Outlet');
   if (!item || !item.isActive) throw notFound('Item');
+  if (item.type === ItemType.SERVICE) {
+    throw new AppError('Service items cannot be returned to supplier as stock.', 400);
+  }
 
   const movement = await prisma.$transaction(async (tx) => {
     const stock = await invRepo.getOutletStockInTx(tx, input.outletId, input.itemId);

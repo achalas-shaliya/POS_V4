@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import type { Prisma } from '../../generated/prisma/client';
-import { LocationType, MovementType } from '../../generated/prisma/enums';
+import { ItemType, LocationType, MovementType } from '../../generated/prisma/enums';
 import type {
   CreateItemInput,
   UpdateItemInput,
@@ -51,7 +51,7 @@ export const listItems = async (
   take: number,
   filters: {
     search?: string;
-    type?: 'ACCESSORY' | 'SPARE_PART' | 'TOOL';
+    type?: 'ACCESSORY' | 'SPARE_PART' | 'TOOL' | 'SERVICE';
     categoryId?: string;
     brandId?: string;
     isActive?: boolean;
@@ -185,17 +185,18 @@ export const getWarehouseStock = (
 ) => {
   const where: Prisma.WarehouseStockWhereInput = {
     warehouseId,
-    ...(filters.lowStockOnly && {
-      quantity: { lte: prisma.warehouseStock.fields.minQuantity },
-    }),
-    ...(filters.search && {
-      item: {
+    item: {
+      type: { not: ItemType.SERVICE },
+      ...(filters.search && {
         OR: [
           { name: { contains: filters.search } },
           { sku: { contains: filters.search } },
           { barcode: { contains: filters.search } },
         ],
-      },
+      }),
+    },
+    ...(filters.lowStockOnly && {
+      quantity: { lte: prisma.warehouseStock.fields.minQuantity },
     }),
   };
 
@@ -250,17 +251,18 @@ export const getOutletStock = (
 ) => {
   const where: Prisma.OutletStockWhereInput = {
     outletId,
-    ...(filters.lowStockOnly && {
-      quantity: { lte: prisma.outletStock.fields.minQuantity },
-    }),
-    ...(filters.search && {
-      item: {
+    item: {
+      type: { not: ItemType.SERVICE },
+      ...(filters.search && {
         OR: [
           { name: { contains: filters.search } },
           { sku: { contains: filters.search } },
           { barcode: { contains: filters.search } },
         ],
-      },
+      }),
+    },
+    ...(filters.lowStockOnly && {
+      quantity: { lte: prisma.outletStock.fields.minQuantity },
     }),
   };
 

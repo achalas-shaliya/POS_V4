@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database';
 import { AppError, notFound, conflict } from '../../shared/middleware/errorHandler';
-import { MovementType, LocationType, SaleStatus, CashMovementType, ReturnStatus, ReturnReason } from '../../generated/prisma/enums';
+import { ItemType, MovementType, LocationType, SaleStatus, CashMovementType, ReturnStatus, ReturnReason } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './sales.repository';
 import * as invRepo from '../inventory/inventory.repository';
@@ -99,6 +99,9 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
     // If a tier is specified, validate it and use its selling price as default
     let tierSellingPrice: number | undefined;
     if (line.tierId) {
+      if (dbItem.type === ItemType.SERVICE) {
+        throw new AppError(`Service item "${dbItem.name}" cannot use inventory price tiers`, 400);
+      }
       const tier = tierMap.get(line.tierId);
       if (!tier) throw new AppError(`Price tier not found for item "${dbItem.name}"`, 404);
       if (tier.itemId !== line.itemId) throw new AppError(`Tier does not belong to item "${dbItem.name}"`, 400);
@@ -253,17 +256,23 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
           subtotal: parseFloat((unitPrice * returned.quantity).toFixed(2)),
         });
 
-        await invRepo.upsertOutletStock(tx, data.outletId, originalItem.itemId, returned.quantity);
-        await invRepo.createMovement(tx, {
-          movementType: MovementType.RETURN,
-          quantity: returned.quantity,
-          referenceId: originalSale.id,
-          itemId: originalItem.itemId,
-          toType: LocationType.OUTLET,
-          toId: data.outletId,
-          note: `Exchange return for sale ${originalSale.receiptNo}`,
-          createdBy: userId,
+        const returnedItem = await tx.item.findUnique({
+          where: { id: originalItem.itemId },
+          select: { type: true },
         });
+        if (returnedItem?.type !== ItemType.SERVICE) {
+          await invRepo.upsertOutletStock(tx, data.outletId, originalItem.itemId, returned.quantity);
+          await invRepo.createMovement(tx, {
+            movementType: MovementType.RETURN,
+            quantity: returned.quantity,
+            referenceId: originalSale.id,
+            itemId: originalItem.itemId,
+            toType: LocationType.OUTLET,
+            toId: data.outletId,
+            note: `Exchange return for sale ${originalSale.receiptNo}`,
+            createdBy: userId,
+          });
+        }
       }
 
       const replacementValue = lineItems.reduce((sum, line) => sum + line.subtotal, 0);
@@ -311,6 +320,8 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
 
     // Check & decrement stock for every replacement line inside the transaction
     for (const line of lineItems) {
+      if (itemMap.get(line.itemId)!.type === ItemType.SERVICE) continue;
+
       const stock = await invRepo.getOutletStockInTx(tx, data.outletId, line.itemId);
       if (!stock || stock.quantity < line.quantity) {
         const name = itemMap.get(line.itemId)!.name;
@@ -375,6 +386,8 @@ export const checkout = async (data: CheckoutInput, userId: string) => {
     }
     // Record a SALE movement per line item for audit trail
     for (const line of lineItems) {
+      if (itemMap.get(line.itemId)!.type === ItemType.SERVICE) continue;
+
       await invRepo.createMovement(tx, {
         movementType: MovementType.SALE,
         quantity: line.quantity,
@@ -444,6 +457,12 @@ export const voidSale = async (id: string, input: VoidSaleInput, userId: string)
   await prisma.$transaction(async (tx) => {
     // Restore stock and create RETURN movements for each line
     for (const line of sale.items) {
+      const item = await tx.item.findUnique({
+        where: { id: line.itemId },
+        select: { type: true },
+      });
+      if (item?.type === ItemType.SERVICE) continue;
+
       await invRepo.upsertOutletStock(tx, sale.outletId, line.itemId, line.quantity);
       await invRepo.createMovement(tx, {
         movementType: MovementType.RETURN,

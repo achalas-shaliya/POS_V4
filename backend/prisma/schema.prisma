@@ -232,6 +232,7 @@ enum ItemType {
   ACCESSORY
   SPARE_PART
   TOOL
+  SERVICE
 }
 
 enum UnitType {

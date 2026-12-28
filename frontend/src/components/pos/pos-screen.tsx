@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type OutletRecord, type StockRow, type SaleReceipt, type PriceTierRecord } from "@/lib/api";
+import { api, type ItemRecord, type OutletRecord, type StockRow, type SaleReceipt, type PriceTierRecord } from "@/lib/api";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { PaymentModal } from "./payment-modal";
@@ -19,6 +19,7 @@ type Product = {
   discountPrice: number; // max allowed discount per unit
   stock: number;
   category: string;
+  type?: ItemRecord["type"];
 };
 
 type CartLine = Product & {
@@ -40,7 +41,32 @@ const mapStockToProduct = (row: StockRow): Product => ({
   discountPrice: Number(row.item.discountPrice ?? 0),
   stock: row.quantity,
   category: row.item.category?.name ?? "General",
+  type: row.item.type,
 });
+
+const mapServiceToProduct = (item: ItemRecord): Product => ({
+  id: `service:${item.id}`,
+  itemId: item.id,
+  name: item.name,
+  sku: item.sku,
+  barcode: item.barcode ?? null,
+  price: Number(item.sellingPrice ?? 0),
+  discountPrice: Number(item.discountPrice ?? 0),
+  stock: 0,
+  category: item.category?.name ?? "Services",
+  type: "SERVICE",
+});
+
+const loadPosProducts = async (outletId: string, search?: string) => {
+  const [stockResponse, serviceResponse] = await Promise.all([
+    api.getOutletStock(outletId, { page: 1, limit: 100, search: search || undefined }),
+    api.listItems({ page: 1, limit: 100, search: search || undefined, type: "SERVICE", isActive: true }),
+  ]);
+  return [
+    ...stockResponse.data.map(mapStockToProduct),
+    ...serviceResponse.data.map(mapServiceToProduct),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+};
 
 export function PosScreen() {
   const session = api.getSession();
@@ -144,8 +170,7 @@ export function PosScreen() {
       if (!selectedOutletId || !sessionKey) return;
 
       try {
-        const { data } = await api.getOutletStock(selectedOutletId, { page: 1, limit: 100, search: query || undefined });
-        setProducts(data.map(mapStockToProduct));
+        setProducts(await loadPosProducts(selectedOutletId, query));
       } catch (err) {
         setScreenError(err instanceof Error ? err.message : "Failed to load stock");
       }
@@ -168,7 +193,7 @@ export function PosScreen() {
   );
   const total = subtotal - totalDiscount;
   const itemsCount = cart.reduce((sum, line) => sum + line.quantity, 0);
-  const hasStockError = cart.some((line) => line.quantity > line.stock);
+  const hasStockError = cart.some((line) => line.type !== "SERVICE" && line.quantity > line.stock);
 
   const addToCart = (product: Product, tierId?: string, tierLabel?: string, tierPrice?: number) => {
     setCart((current) => {
@@ -187,6 +212,11 @@ export function PosScreen() {
   };
 
   const handleAddProduct = async (product: Product) => {
+    if (product.type === "SERVICE") {
+      addToCart(product);
+      return;
+    }
+
     try {
       const tiers = await api.listPriceTiers(product.itemId);
       const activeTiersWithStock = tiers.filter((t) => t.isActive && t.quantity > 0);
@@ -314,8 +344,7 @@ export function PosScreen() {
 
   const refreshStock = async () => {
     if (!selectedOutletId) return;
-    const { data } = await api.getOutletStock(selectedOutletId, { page: 1, limit: 100, search: query || undefined });
-    setProducts(data.map(mapStockToProduct));
+    setProducts(await loadPosProducts(selectedOutletId, query));
   };
 
   const resolveCustomerId = async () => {
@@ -524,8 +553,8 @@ export function PosScreen() {
                     <p className="text-xl font-bold">{asMoney(product.price)}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-muted">In stock</p>
-                    <p className="text-sm font-semibold text-brand">{product.stock}</p>
+                    <p className="text-xs text-muted">{product.type === "SERVICE" ? "Type" : "In stock"}</p>
+                    <p className="text-sm font-semibold text-brand">{product.type === "SERVICE" ? "Service" : product.stock}</p>
                   </div>
                 </div>
               </button>
@@ -621,7 +650,7 @@ export function PosScreen() {
               </div>
             ) : (
               cart.map((line) => (
-                <div key={line.id} className={`rounded-2xl border p-4 ${line.quantity > line.stock ? "border-rose-400 bg-rose-50" : "border-line bg-surface"}`}>
+                <div key={line.id} className={`rounded-2xl border p-4 ${line.type !== "SERVICE" && line.quantity > line.stock ? "border-rose-400 bg-rose-50" : "border-line bg-surface"}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold">{line.name}</p>
@@ -647,7 +676,7 @@ export function PosScreen() {
                       <button
                         type="button"
                         onClick={() => updateQuantity(line.id, 1)}
-                        disabled={line.quantity >= line.stock}
+                        disabled={line.type !== "SERVICE" && line.quantity >= line.stock}
                         className="px-3 py-2 text-sm font-bold text-muted transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
                       >
                         +
@@ -666,7 +695,7 @@ export function PosScreen() {
                     </div>
                     <p className="text-xs text-muted">{asMoney(line.price)} each</p>
                   </div>
-                  {line.quantity > line.stock && (
+                  {line.type !== "SERVICE" && line.quantity > line.stock && (
                     <p className="mt-2 text-xs font-medium text-rose-600">
                       Only {line.stock} in stock — reduce quantity
                     </p>

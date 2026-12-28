@@ -56,6 +56,10 @@ export const createTransfer = async (input: CreateTransferInput, userId: string)
   if (inactiveItem) {
     throw new AppError(`Item "${inactiveItem.name}" is inactive`, 400);
   }
+  const serviceItem = dbItems.find((item) => item.type === 'SERVICE');
+  if (serviceItem) {
+    throw new AppError(`Service item "${serviceItem.name}" cannot be transferred`, 400);
+  }
 
   const transferNo = generateTransferNo();
 
@@ -95,6 +99,9 @@ export const dispatchTransfer = async (
   return prisma.$transaction(async (tx) => {
     // Check and deduct stock from source for every line
     for (const line of transfer.items) {
+      if (line.item.type === 'SERVICE') {
+        throw new AppError(`Service item "${line.item.name}" cannot be transferred`, 400);
+      }
       if (transfer.fromType === LocationType.OUTLET) {
         const stock = await invRepo.getOutletStockInTx(tx, transfer.fromId, line.itemId);
         if (!stock || stock.quantity < line.quantity) {
@@ -169,6 +176,9 @@ export const receiveTransfer = async (
       // Update the per-line received qty
       await repo.updateTransferItemReceivedQtyInTx(tx, line.id, receivedQty);
 
+      if (line.item.type === 'SERVICE') {
+        throw new AppError(`Service item "${line.item.name}" cannot be transferred`, 400);
+      }
       if (receivedQty === 0) continue;  // nothing to stock in for this line
 
       // Add to destination stock

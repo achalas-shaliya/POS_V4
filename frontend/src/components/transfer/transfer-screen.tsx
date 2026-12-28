@@ -122,14 +122,15 @@ export function TransferScreen() {
         ]);
         setWarehouses(warehouseData);
         setOutlets(outletData);
-        setItems(itemData.data);
+        const stockItems = itemData.data.filter((item) => item.type !== "SERVICE");
+        setItems(stockItems);
         setTransfers(transferData);
 
         const firstWarehouse = warehouseData[0]?.id ?? "";
         const firstOutlet = outletData[0]?.id ?? "";
         setFromId(firstWarehouse || outletData[1]?.id || "");
         setToId(firstOutlet || warehouseData[1]?.id || "");
-        setPickerItemId(itemData.data[0]?.id ?? "");
+        setPickerItemId(stockItems[0]?.id ?? "");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load transfer data");
       } finally {

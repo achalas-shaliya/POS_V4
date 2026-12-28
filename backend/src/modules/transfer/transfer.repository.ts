@@ -21,7 +21,7 @@ const TRANSFER_DETAIL_INCLUDE = {
   receivedBy:   { select: { id: true, fullName: true } },
   items: {
     include: {
-      item: { select: { id: true, sku: true, name: true, unit: true } },
+      item: { select: { id: true, sku: true, name: true, unit: true, type: true } },
     },
     orderBy: { item: { name: 'asc' as const } },
   },

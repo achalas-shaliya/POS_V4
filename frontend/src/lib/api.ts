@@ -138,7 +138,7 @@ export type ItemRecord = {
   barcode?: string | null;
   name: string;
   description?: string | null;
-  type?: "ACCESSORY" | "SPARE_PART" | "TOOL";
+  type?: "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE";
   unit?: "PIECE" | "BOX" | "SET" | "PAIR";
   sellingPrice?: number | string;
   costPrice?: number | string;
@@ -881,7 +881,7 @@ export const api = {
     barcode?: string | null;
     name: string;
     description?: string;
-    type?: "ACCESSORY" | "SPARE_PART" | "TOOL";
+    type?: "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE";
     unit?: "PIECE" | "BOX" | "SET" | "PAIR";
     costPrice: number;
     sellingPrice: number;
@@ -894,7 +894,7 @@ export const api = {
     barcode?: string | null;
     name?: string;
     description?: string;
-    type?: "ACCESSORY" | "SPARE_PART" | "TOOL";
+    type?: "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE";
     unit?: "PIECE" | "BOX" | "SET" | "PAIR";
     costPrice?: number;
     sellingPrice?: number;
@@ -923,7 +923,7 @@ export const api = {
     request<void>("/inventory/transfers", { method: "POST", body: JSON.stringify(payload) }),
   setMinStock: (payload: { locationType: "WAREHOUSE" | "OUTLET"; locationId: string; itemId: string; minQuantity: number }) =>
     request<void>("/inventory/min-stock", { method: "PATCH", body: JSON.stringify(payload) }),
-  listItems: (params?: { page?: number; limit?: number; search?: string; type?: string; isActive?: boolean }) =>
+  listItems: (params?: { page?: number; limit?: number; search?: string; type?: "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE"; isActive?: boolean }) =>
     requestPaginated<ItemRecord>("/inventory/items", { page: 1, limit: 100, ...params }),
 
   // ---------------------------------------------------------------------------
