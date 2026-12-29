@@ -1,4 +1,6 @@
 import { ImageResponse } from "next/og";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
 export const dynamic = "force-static";
 
@@ -16,6 +18,11 @@ export async function GET(
   }
 
   const dimension = Number(size);
+  const icon = await readFile(
+    join(process.cwd(), "src", "app", "pwa-icon", "SgaraMobileCroped.png"),
+  );
+  const iconDataUrl = `data:image/png;base64,${icon.toString("base64")}`;
+
   return new ImageResponse(
     (
       <div
@@ -25,25 +32,19 @@ export async function GET(
           justifyContent: "center",
           width: "100%",
           height: "100%",
-          background: "#0f766e",
+          background: "#f6f5ef",
         }}
       >
-        <div
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          alt=""
+          src={iconDataUrl}
           style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            width: "68%",
-            height: "40%",
-            borderRadius: dimension * 0.06,
-            background: "#f6f5ef",
-            color: "#13202a",
-            fontSize: dimension * 0.25,
-            fontWeight: 700,
+            width: "100%",
+            height: "100%",
+            objectFit: "contain",
           }}
-        >
-          POS
-        </div>
+        />
       </div>
     ),
     { width: dimension, height: dimension },
