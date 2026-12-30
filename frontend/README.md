@@ -15,6 +15,10 @@ For Windows, configure separate printer queues:
 
 To test: print Sheet 1, verify `REP-0000000001` through `REP-0000000004`, and scan all four quadrants. Adjust dot scaling/slot positions in `src/lib/qr-stickers.ts` if needed. The browser print fallback is isolated on `@media print` pages of `41mm x 32mm` and is not a substitute for RAW TSPL hardware printing.
 
+## Inventory item barcode printing
+
+In **Inventory → Stock**, open an item with **Edit**. Its barcode field has a **Generate** action and a **Print barcode** action. Printing is disabled when the barcode is empty; if a generated or edited barcode has not been saved yet, the print action saves that barcode first. Labels include the full item name, barcode, selling price (`Rs. 0.00` format), and selected/default outlet name, with a 1.5 mm content inset. Configure label count, dimensions, and rows/columns in the print preview, then select the printer in the browser dialog.
+
 ## Credit sales
 
 Select **Sell on credit** at checkout, enter the customer name and phone and a settlement date, and optionally collect a partial payment. Sales History labels credit bills as outstanding, overdue, or settled. Credit Sales in the dashboard lists outstanding and settled sales and allows staff with `payments:create` to record installments. An open register at the sale's outlet is required.

@@ -17,6 +17,7 @@ import {
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
+import { ItemBarcodePrintModal } from "./item-barcode-print-modal";
 import {
   ArrowLeftRight,
   AlertTriangle,
@@ -24,6 +25,7 @@ import {
   Package,
   PackagePlus,
   Pencil,
+  Printer,
   Plus,
   RotateCcw,
   Search,
@@ -128,6 +130,17 @@ type TableRow = InventoryStockRow;
 const PAGE_SIZE = 15;
 const STOCK_SUGGESTION_LIMIT = 8;
 
+const generateInternalEan13 = () => {
+  const randomDigits = crypto.getRandomValues(new Uint8Array(10));
+  const body = `20${Array.from(randomDigits, (digit) => digit % 10).join("")}`;
+  const weightedSum = Array.from(body, Number).reduce(
+    (sum, digit, index) => sum + digit * (index % 2 === 0 ? 1 : 3),
+    0,
+  );
+  const checkDigit = (10 - (weightedSum % 10)) % 10;
+  return `${body}${checkDigit}`;
+};
+
 export function InventoryScreen() {
   const session = api.getSession();
   const [search, setSearch] = useState("");
@@ -154,6 +167,16 @@ export function InventoryScreen() {
   const [editingStockLoading, setEditingStockLoading] = useState(false);
   const [editItemForm, setEditItemForm] = useState<CreateItemForm>(EMPTY_CREATE_ITEM_FORM);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [barcodePrintOpen, setBarcodePrintOpen] = useState(false);
+  const [barcodePrintItem, setBarcodePrintItem] = useState<{
+    id: string;
+    name: string;
+    sku: string;
+    barcode: string;
+    quantity: number;
+    sellingPrice: number | string;
+    shopName: string;
+  } | null>(null);
   // Tier management (for edit item panel)
   const [editItemTiers, setEditItemTiers] = useState<import("@/lib/api").PriceTierRecord[]>([]);
   const [tiersLoading, setTiersLoading] = useState(false);
@@ -612,6 +635,52 @@ export function InventoryScreen() {
       setError(err instanceof Error ? err.message : "Failed to update item");
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const handlePrintItemBarcode = async () => {
+    if (!editingItemId) return;
+    const barcode = editItemForm.barcode.trim();
+    if (!barcode) return;
+    if (barcode.length > 100) {
+      setError("Barcode must be 100 characters or fewer.");
+      return;
+    }
+
+    try {
+      setError(null);
+      setMessage(null);
+      const currentItem = items.find((item) => item.id === editingItemId);
+      let savedItem = currentItem;
+      if (currentItem?.barcode?.trim() !== barcode) {
+        const updated = await api.updateItem(editingItemId, { barcode });
+        savedItem = updated;
+        setItems((current) => current.map((item) => item.id === updated.id ? updated : item));
+        setStockRefreshKey((key) => key + 1);
+        setMessage("Barcode saved to item.");
+      }
+      if (!savedItem) {
+        setError("Could not find the item to print.");
+        return;
+      }
+      setBarcodePrintItem({
+        id: savedItem.id,
+        name: savedItem.name,
+        sku: savedItem.sku,
+        barcode,
+        quantity: 1,
+        sellingPrice: savedItem.sellingPrice ?? 0,
+        shopName:
+          (warehouseFilter.startsWith("OUTLET:")
+            ? outlets.find((outlet) => outlet.id === warehouseFilter.slice("OUTLET:".length))?.name
+            : undefined) ??
+          session?.user.defaultOutlet?.name ??
+          outlets[0]?.name ??
+          "Sagara Mobile",
+      });
+      setBarcodePrintOpen(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save barcode");
     }
   };
 
@@ -1151,16 +1220,18 @@ export function InventoryScreen() {
                               </span>
                             </td>
                             <td className="px-4 py-3">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const item = items.find((i) => i.id === row.itemId);
-                                  if (item) openEditItem(item);
-                                }}
-                                className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted transition hover:border-brand hover:text-brand"
-                              >
-                                Edit
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const item = items.find((i) => i.id === row.itemId);
+                                    if (item) openEditItem(item);
+                                  }}
+                                  className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted transition hover:border-brand hover:text-brand"
+                                >
+                                  Edit
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1222,15 +1293,29 @@ export function InventoryScreen() {
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Barcode</p>
-                      <div className="relative">
-                        <input value={editItemForm.barcode}
-                          onChange={(e) => setEditItemForm((f) => ({ ...f, barcode: e.target.value }))}
-                          placeholder="Barcode"
-                          className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none" />
-                        <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
-                          <BarcodeIconButton onClick={() => { setCameraScannerTarget("edit-barcode"); setCameraScannerOpen(true); }} label="Scan item barcode" />
+                      <div className="flex gap-2">
+                        <div className="relative min-w-0 flex-1">
+                          <input value={editItemForm.barcode}
+                            onChange={(e) => setEditItemForm((f) => ({ ...f, barcode: e.target.value }))}
+                            placeholder="Barcode"
+                            maxLength={100}
+                            className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none" />
+                          <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
+                            <BarcodeIconButton onClick={() => { setCameraScannerTarget("edit-barcode"); setCameraScannerOpen(true); }} label="Scan item barcode" />
+                          </div>
                         </div>
+                        <button
+                          type="button"
+                          onClick={() => setEditItemForm((current) => ({ ...current, barcode: generateInternalEan13() }))}
+                          disabled={Boolean(editItemForm.barcode.trim())}
+                          className="whitespace-nowrap rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-line disabled:hover:text-ink"
+                        >
+                          Generate
+                        </button>
                       </div>
+                      {!editItemForm.barcode.trim() ? (
+                        <p className="mt-1 text-xs text-muted">Generate or enter a barcode to enable printing.</p>
+                      ) : null}
                     </div>
                     <div>
                       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted">Item name</p>
@@ -1459,6 +1544,16 @@ export function InventoryScreen() {
                     <button type="button" onClick={handleItemUpdate} disabled={savingEdit || editingStockLoading}
                       className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-muted">
                       {savingEdit ? "Saving…" : editingStockLoading ? "Loading stock…" : "Save changes"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handlePrintItemBarcode}
+                      disabled={!editItemForm.barcode.trim() || savingEdit}
+                      className="btn-secondary inline-flex w-full items-center justify-center gap-2 disabled:cursor-not-allowed disabled:opacity-50"
+                      title={!editItemForm.barcode.trim() ? "Add or generate a barcode before printing" : "Print item barcode"}
+                    >
+                      <Printer className="h-4 w-4" aria-hidden="true" />
+                      Print barcode
                     </button>
                     <button type="button" onClick={() => setEditingItemId(null)}
                       className="btn-secondary w-full">
@@ -2241,6 +2336,14 @@ export function InventoryScreen() {
           }
         }}
         title="Scan stock barcode"
+      />
+      <ItemBarcodePrintModal
+        open={barcodePrintOpen}
+        items={barcodePrintItem ? [barcodePrintItem] : []}
+        onClose={() => {
+          setBarcodePrintOpen(false);
+          setBarcodePrintItem(null);
+        }}
       />
     </div>
   );
