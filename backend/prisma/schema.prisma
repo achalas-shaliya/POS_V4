@@ -693,6 +693,38 @@ model RepairStatusLog {
   @@map("repair_status_logs")
 }
 
+// Atomic serial allocation for 4-up repair QR stickers.
+model QrStickerCounter {
+  id         String   @id @db.VarChar(36)
+  prefix     String   @db.VarChar(20)
+  padLength  Int      @map("pad_length")
+  lastSerial BigInt   @default(0) @map("last_serial")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("qr_sticker_counters")
+}
+
+model QrStickerBatch {
+  id        String   @id @default(uuid()) @db.VarChar(36)
+  prefix    String   @db.VarChar(20)
+  padLength Int      @map("pad_length")
+  stickerCount Int? @map("sticker_count")
+  codesPerSticker Int @default(4) @map("codes_per_sticker")
+  columns Int @default(2)
+  rows Int @default(2)
+  widthMm Decimal @default(40) @map("width_mm") @db.Decimal(6, 2)
+  heightMm Decimal @default(30) @map("height_mm") @db.Decimal(6, 2)
+  startSerial BigInt @map("start_serial")
+  endSerial   BigInt @map("end_serial")
+  sheets    Json
+  reprintMetadata Json? @map("reprint_metadata")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("qr_sticker_batches")
+}
+
 // =============================================================================
 // MODULE: Payments
 // Unified payment ledger for Sales and Repairs.

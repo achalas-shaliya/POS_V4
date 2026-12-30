@@ -22,12 +22,55 @@ import {
   type UpdatePartQuantityInput,
   type UpdatePartUsedInput,
 } from './repair.schema';
+import {
+  createQrStickerBatchSchema,
+  qrStickerBatchParamSchema,
+  printQrStickerUsbSchema,
+  type CreateQrStickerBatchInput,
+  type PrintQrStickerUsbInput,
+} from './repair.schema';
 import type { AuthenticatedRequest } from '../../shared/types';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 const id = (req: Request) => req.params.id as string;
+
+export const createQrStickerBatch = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const input = createQrStickerBatchSchema.parse(req.body);
+    const batch = await svc.createQrStickerBatch(input as CreateQrStickerBatchInput);
+    sendCreated(res, batch, 'QR sticker batch allocated');
+  } catch (err) { next(err); }
+};
+
+export const getQrStickerBatch = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const { batchId } = qrStickerBatchParamSchema.parse(req.params);
+    const batch = await svc.getQrStickerBatch(batchId);
+    sendSuccess(res, batch, 'QR sticker batch retrieved');
+  } catch (err) { next(err); }
+};
+
+export const printQrStickerUsb = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
+  try {
+    const input = printQrStickerUsbSchema.parse(req.body);
+    const result = await svc.printQrStickerUsb(input as PrintQrStickerUsbInput);
+    sendSuccess(res, result, 'QR sticker batch sent to USB printer');
+  } catch (err) { next(err); }
+};
 
 // ---------------------------------------------------------------------------
 // Jobs

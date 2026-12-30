@@ -18,6 +18,7 @@ export const ALLOWED_TRANSITIONS: Record<string, string[]> = {
 export const createRepairJobSchema = z.object({
   outletId:      z.string().uuid(),
   customerId:    z.string().uuid(),
+  jobNo:         z.string().trim().min(1).max(30).optional(),
   technicianId:  z.string().uuid().optional(),
   deviceBrand:   z.string().min(1).max(80),
   deviceModel:   z.string().min(1).max(80),
@@ -137,3 +138,32 @@ export type ListRepairJobsInput = z.infer<typeof listRepairJobsSchema>;
 export type UpdatePartDiscountInput = z.infer<typeof updatePartDiscountSchema>;
 export type UpdatePartQuantityInput = z.infer<typeof updatePartQuantitySchema>;
 export type UpdatePartUsedInput = z.infer<typeof updatePartUsedSchema>;
+
+export const createQrStickerBatchSchema = z.object({
+  stickerCount: z.number().int().positive().max(1000),
+  codesPerSticker: z.number().int().positive().max(100).default(4),
+  columns: z.number().int().positive().max(20).default(2),
+  rows: z.number().int().positive().max(20).default(2),
+  widthMm: z.number().positive().max(300).default(40),
+  heightMm: z.number().positive().max(300).default(30),
+  prefix: z.string().trim().min(1).max(20).default('REP'),
+  padLength: z.number().int().positive().max(20).default(10),
+});
+
+export const qrStickerBatchParamSchema = z.object({
+  batchId: z.string().uuid(),
+});
+
+export type CreateQrStickerBatchInput = z.infer<typeof createQrStickerBatchSchema>;
+
+export const printQrStickerUsbSchema = z.object({
+  printerName: z.string().trim().min(1).max(200),
+  sheets: z.array(z.array(z.string().min(1))).min(1).max(1000),
+  columns: z.number().int().positive().max(20).default(2),
+  rows: z.number().int().positive().max(20).default(2),
+  widthMm: z.number().positive().max(300).default(40),
+  heightMm: z.number().positive().max(300).default(30),
+  brandName: z.string().trim().min(1).max(40).default('SAGARA MOBILE'),
+});
+
+export type PrintQrStickerUsbInput = z.infer<typeof printQrStickerUsbSchema>;

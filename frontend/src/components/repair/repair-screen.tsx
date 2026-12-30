@@ -3,6 +3,7 @@
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { PaymentModal } from "../pos/payment-modal";
 import { RepairReceiptModal } from "./repair-receipt-modal";
+import { QrStickerModal } from "./qr-sticker-modal";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
@@ -16,7 +17,7 @@ import { subscribeRepairRealtime } from "@/lib/realtime";
 import Link from "next/link";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
-import { ClipboardList, Plus, Search, Smartphone, Wrench } from "lucide-react";
+import { ClipboardList, Plus, Printer, Search, Smartphone, Wrench } from "lucide-react";
 
 type RepairStatus = "PENDING" | "IN_PROGRESS" | "DONE" | "DELIVERED" | "CANCELLED";
 
@@ -27,6 +28,7 @@ type FormState = {
   technicianId: string;
   deviceBrand: string;
   deviceModel: string;
+  jobNo: string;
   serialNo: string;
   problemDesc: string;
   laborCost: string;
@@ -39,6 +41,7 @@ const INITIAL_FORM: FormState = {
   technicianId: "",
   deviceBrand: "",
   deviceModel: "",
+  jobNo: "",
   serialNo: "",
   problemDesc: "",
   laborCost: "",
@@ -85,13 +88,14 @@ export function RepairScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
-  const [cameraScannerTarget, setCameraScannerTarget] = useState<"serial" | "part" | "job">("serial");
+  const [cameraScannerTarget, setCameraScannerTarget] = useState<"serial" | "part" | "job" | "repairId">("serial");
   const [paymentOpen, setPaymentOpen] = useState(false);
   const [paymentValues, setPaymentValues] = useState({ cash: "", card: "", mobile: "" });
   const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [printJob, setPrintJob] = useState<RepairJobDetail | null>(null);
-  const [activeTab, setActiveTab] = useState<"create" | "jobs">("create");
+  const [activeTab, setActiveTab] = useState<"create" | "jobs" | "qr-stickers">("create");
+  const [qrStickerOpen, setQrStickerOpen] = useState(false);
   const [jobDiscount, setJobDiscount] = useState(0);
   const [jobDiscountInput, setJobDiscountInput] = useState("");
   const sessionKey = session?.accessToken ?? "";
@@ -332,6 +336,12 @@ export function RepairScreen() {
     return created.id;
   };
 
+  const generateRepairJobNo = () => {
+    const bytes = window.crypto.getRandomValues(new Uint8Array(10));
+    const digits = Array.from(bytes, (byte) => byte % 10).join("");
+    return `REP-AT-${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`;
+  };
+
   const submitJob = async () => {
     if (!form.customerName || !form.phone || !form.outletId || !form.deviceBrand || !form.deviceModel || !form.problemDesc) {
       setError("Fill in the required repair job fields.");
@@ -347,6 +357,7 @@ export function RepairScreen() {
       const created = await api.createRepairJob({
         outletId: form.outletId,
         customerId,
+        jobNo: form.jobNo.trim() || undefined,
         technicianId: form.technicianId || undefined,
         deviceBrand: form.deviceBrand,
         deviceModel: form.deviceModel,
@@ -534,6 +545,13 @@ export function RepairScreen() {
           >
             <span className="inline-flex items-center gap-2"><ClipboardList className="h-4 w-4" aria-hidden="true" />Job list</span> {jobs.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{jobs.length}</span>}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("qr-stickers")}
+            className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "qr-stickers" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
+          >
+            <span className="inline-flex items-center gap-2"><Printer className="h-4 w-4" aria-hidden="true" />QR stickers</span>
+          </button>
         </div>
       </div>
 
@@ -580,6 +598,30 @@ export function RepairScreen() {
                 <span className="mb-1 block text-sm font-medium">Device model</span>
                 <input value={form.deviceModel} onChange={(event) => setForm((current) => ({ ...current, deviceModel: event.target.value }))} className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" placeholder="iPhone 13" />
               </label>
+              <div className="md:col-span-2">
+                <label htmlFor="repair-job-id" className="mb-1 block text-sm font-medium">Repair job ID / barcode</label>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="repair-job-id"
+                    value={form.jobNo}
+                    onChange={(event) => setForm((current) => ({ ...current, jobNo: event.target.value }))}
+                    className="min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
+                    placeholder="REP-AT-0000 0000 00"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm((current) => ({ ...current, jobNo: generateRepairJobNo() }))}
+                    className="whitespace-nowrap rounded-xl border border-line bg-white px-3 py-2.5 text-sm font-medium transition hover:border-brand hover:text-brand"
+                  >
+                    Generate ID
+                  </button>
+                  <BarcodeIconButton
+                    onClick={() => { setCameraScannerTarget("repairId"); setCameraScannerOpen(true); }}
+                    label="Scan repair job ID barcode"
+                  />
+                </div>
+                <span className="mt-1 block text-xs text-muted">Leave blank to generate an ID when the job is created.</span>
+              </div>
               <label className="block">
                 <span className="mb-1 block text-sm font-medium">Serial number</span>
                 <div className="relative">
@@ -912,6 +954,24 @@ export function RepairScreen() {
           </div>
         </div>
       )}
+      {activeTab === "qr-stickers" && (
+        <div className="xl:flex-1 xl:min-h-0">
+          <div className="flex min-h-72 items-center justify-center rounded-[28px] border border-line bg-white p-8">
+            <div className="max-w-md text-center">
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand/10 text-brand">
+                <Printer className="h-7 w-7" aria-hidden="true" />
+              </div>
+              <h2 className="mt-4 text-xl font-bold">4-up repair QR stickers</h2>
+              <p className="mt-2 text-sm text-muted">
+                Allocate unique sequential serials, preview the 2x2 sheets, and print through the label bridge or browser fallback.
+              </p>
+              <button type="button" onClick={() => setQrStickerOpen(true)} className="btn-primary mt-5">
+                <Printer className="h-4 w-4" /> Open sticker printer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
 
     <CameraBarcodeScannerModal
@@ -924,6 +984,10 @@ export function RepairScreen() {
         }
         if (cameraScannerTarget === "job") {
           setJobSearch(code);
+          return;
+        }
+        if (cameraScannerTarget === "repairId") {
+          setForm((current) => ({ ...current, jobNo: code }));
           return;
         }
 
@@ -939,7 +1003,7 @@ export function RepairScreen() {
           setPartDropdownOpen(true);
         }
       }}
-      title={cameraScannerTarget === "serial" ? "Scan device serial" : cameraScannerTarget === "job" ? "Scan repair job barcode" : "Scan repair part barcode"}
+      title={cameraScannerTarget === "serial" ? "Scan device serial" : cameraScannerTarget === "job" ? "Scan repair job barcode" : cameraScannerTarget === "repairId" ? "Scan repair job ID" : "Scan repair part barcode"}
     />
     <PaymentModal
       open={paymentOpen}
@@ -954,6 +1018,10 @@ export function RepairScreen() {
     <RepairReceiptModal
       job={printJob}
       onClose={() => setPrintJob(null)}
+    />
+    <QrStickerModal
+      open={qrStickerOpen}
+      onClose={() => setQrStickerOpen(false)}
     />
     </>
   );
