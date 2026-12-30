@@ -1,5 +1,8 @@
+import { createHash, randomInt } from 'node:crypto';
+import { spawn } from 'node:child_process';
+import path from 'node:path';
 import { prisma } from '../../config/database';
-import { AppError, notFound, conflict } from '../../shared/middleware/errorHandler';
+import { AppError, notFound } from '../../shared/middleware/errorHandler';
 import { RepairStatus, MovementType, LocationType } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './repair.repository';
@@ -19,14 +22,15 @@ import type {
   UpdatePartQuantityInput,
   UpdatePartUsedInput,
 } from './repair.schema';
+import { createStickerSheets } from './qr-sticker.util';
+import { buildQuadTspl } from './qr-sticker.util';
 
 // ---------------------------------------------------------------------------
-// Job-number generator — e.g. REP-20260329-4XT9M2
+// Job-number generator — e.g. REP-AT-0000 0000 00
 // ---------------------------------------------------------------------------
 const generateJobNo = (): string => {
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const suffix = Date.now().toString(36).toUpperCase().slice(-6);
-  return `REP-${date}-${suffix}`;
+  const digits = randomInt(0, 10_000_000_000).toString().padStart(10, '0');
+  return `REP-AT-${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}`;
 };
 
 // Payment transaction number — e.g. PAY-20260329-XXXXXX
@@ -56,7 +60,7 @@ export const createRepairJob = async (
     if (!tech || !tech.isActive) throw notFound('Technician');
   }
 
-  const jobNo = generateJobNo();
+  const jobNo = data.jobNo?.trim() || generateJobNo();
 
   const job = await prisma.$transaction(async (tx) => {
     const newJob = await repo.createJobInTx(tx, { ...data, jobNo, createdById: userId });
@@ -523,6 +527,110 @@ export const listJobs = async (input: ListRepairJobsInput) => {
     toDate:       input.toDate,
   });
   return { data, total, page: input.page, limit: input.limit };
+};
+
+export const createQrStickerBatch = async (input: {
+  stickerCount: number;
+  codesPerSticker: number;
+  columns: number;
+  rows: number;
+  widthMm: number;
+  heightMm: number;
+  prefix: string;
+  padLength: number;
+}) => {
+  const normalizedPrefix = input.prefix.trim().replace(/-+$/, '') || 'REP';
+  const counterId = `qr-${createHash('sha256')
+    .update(`${normalizedPrefix}:${input.padLength}`)
+    .digest('hex')
+    .slice(0, 30)}`;
+
+  const batch = await prisma.$transaction(async (tx) => {
+    const batch = await repo.allocateQrStickerBatchInTx(
+      tx,
+      counterId,
+      normalizedPrefix,
+      input.padLength,
+      input.stickerCount,
+      input.codesPerSticker,
+      input.columns,
+      input.rows,
+      input.widthMm,
+      input.heightMm,
+      [], // Placeholder replaced after allocation below.
+    );
+
+    const sheets = createStickerSheets(
+      batch.startSerial,
+      input.stickerCount,
+      normalizedPrefix,
+      input.padLength,
+      input.codesPerSticker,
+    );
+
+    return tx.qrStickerBatch.update({
+      where: { id: batch.id },
+      data: { sheets },
+    });
+  });
+
+  return {
+    ...batch,
+    startSerial: batch.startSerial.toString(),
+    endSerial: batch.endSerial.toString(),
+  };
+};
+
+export const getQrStickerBatch = async (batchId: string) => {
+  const batch = await repo.findQrStickerBatchById(batchId);
+  if (!batch) throw notFound('QR sticker batch');
+  return {
+    ...batch,
+    startSerial: batch.startSerial.toString(),
+    endSerial: batch.endSerial.toString(),
+  };
+};
+
+export const printQrStickerUsb = async (input: {
+  printerName: string;
+  sheets: string[][];
+  brandName: string;
+  columns: number;
+  rows: number;
+  widthMm: number;
+  heightMm: number;
+}) => {
+  if (process.platform !== 'win32') {
+    throw new AppError('USB RAW printing is only available when the backend runs on Windows', 400);
+  }
+
+  const payload = input.sheets
+    .map((sheet) => buildQuadTspl(sheet, {
+      brandName: input.brandName,
+      widthMm: input.widthMm,
+      heightMm: input.heightMm,
+      columns: input.columns,
+      rows: input.rows,
+    }))
+    .join('');
+  const scriptPath = path.resolve(process.cwd(), 'scripts', 'print-tspl-windows.ps1');
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, '-PrinterName', input.printerName],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
+    );
+    let stderr = '';
+    child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new AppError(stderr.trim() || `USB print bridge failed with exit code ${code}`, 500));
+    });
+    child.stdin.end(payload, 'utf8');
+  });
+
+  return { printedSheets: input.sheets.length };
 };
 
 // Balance due to collect on delivery

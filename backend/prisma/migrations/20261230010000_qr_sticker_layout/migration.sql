@@ -1,0 +1,5 @@
+ALTER TABLE `qr_sticker_batches`
+  ADD COLUMN `sticker_count` INTEGER NULL,
+  ADD COLUMN `codes_per_sticker` INTEGER NOT NULL DEFAULT 4,
+  ADD COLUMN `width_mm` DECIMAL(6,2) NOT NULL DEFAULT 40,
+  ADD COLUMN `height_mm` DECIMAL(6,2) NOT NULL DEFAULT 30;

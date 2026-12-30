@@ -15,6 +15,9 @@ import {
 	updatePartDiscountSchema,
 	updatePartQuantitySchema,
 	updatePartUsedSchema,
+	createQrStickerBatchSchema,
+	qrStickerBatchParamSchema,
+	printQrStickerUsbSchema,
 } from './repair.schema';
 import * as ctrl from './repair.controller';
 
@@ -25,6 +28,10 @@ router.use(authenticate);
 // ---------------------------------------------------------------------------
 // Repair jobs
 // ---------------------------------------------------------------------------
+router.post('/qr-stickers/batches', authorize('repairs:create'), validateRequest({ body: createQrStickerBatchSchema }), ctrl.createQrStickerBatch);
+router.get('/qr-stickers/batches/:batchId', authorize('repairs:read'), validateRequest({ params: qrStickerBatchParamSchema }), ctrl.getQrStickerBatch);
+router.post('/qr-stickers/usb-print', authorize('repairs:create'), validateRequest({ body: printQrStickerUsbSchema }), ctrl.printQrStickerUsb);
+
 router.post('/', authorize('repairs:create'), validateRequest({ body: createRepairJobSchema }), ctrl.createJob);
 router.get('/', authorize('repairs:read'), validateRequest({ query: listRepairJobsSchema }), ctrl.listJobs);
 router.get('/job/:jobNo', authorize('repairs:read'), validateRequest({ params: repairJobNoParamSchema }), ctrl.getJobByNo);

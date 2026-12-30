@@ -292,3 +292,62 @@ export const sumRepairPaymentsInTx = async (tx: Tx, repairJobId: string): Promis
   });
   return Math.max(0, Number(agg._sum.totalAmount ?? 0) - Number(agg._sum.totalChange ?? 0));
 };
+
+export const allocateQrStickerBatchInTx = async (
+  tx: Tx,
+  counterId: string,
+  prefix: string,
+  padLength: number,
+  stickerCount: number,
+  codesPerSticker: number,
+  columns: number,
+  rows: number,
+  widthMm: number,
+  heightMm: number,
+  sheets: string[][],
+) => {
+  await tx.$executeRawUnsafe(
+    'INSERT IGNORE INTO qr_sticker_counters (id, prefix, pad_length, last_serial, created_at, updated_at) VALUES (?, ?, ?, 0, CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))',
+    counterId,
+    prefix,
+    padLength,
+  );
+
+  const locked = await tx.$queryRawUnsafe<Array<{ last_serial: bigint | number | string }>>(
+    'SELECT last_serial FROM qr_sticker_counters WHERE id = ? FOR UPDATE',
+    counterId,
+  );
+  const lastSerial = BigInt(String(locked[0]?.last_serial ?? 0));
+  const startSerial = lastSerial + 1n;
+  const endSerial = lastSerial + BigInt(stickerCount * codesPerSticker);
+
+  await tx.qrStickerCounter.update({
+    where: { id: counterId },
+    data: { prefix, padLength, lastSerial: endSerial },
+  });
+
+  return tx.qrStickerBatch.create({
+    data: {
+      prefix,
+      padLength,
+      stickerCount,
+      codesPerSticker,
+      columns,
+      rows,
+      widthMm,
+      heightMm,
+      startSerial,
+      endSerial,
+      sheets,
+    },
+  });
+};
+
+export const findQrStickerBatchById = (batchId: string) =>
+  prisma.qrStickerBatch.findUnique({ where: { id: batchId } });
+
+export const recordQrStickerReprintInTx = (tx: Tx, batchId: string, metadata: Prisma.JsonObject) =>
+  tx.qrStickerBatch.update({
+    where: { id: batchId },
+    data: { reprintMetadata: metadata },
+  });

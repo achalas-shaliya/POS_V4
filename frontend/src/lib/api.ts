@@ -366,6 +366,23 @@ export type RepairJobDetail = RepairJobSummary & {
   }>;
 };
 
+export type QrStickerBatch = {
+  id: string;
+  prefix: string;
+  padLength: number;
+  stickerCount?: number | null;
+  codesPerSticker: number;
+  columns: number;
+  rows: number;
+  widthMm: number | string;
+  heightMm: number | string;
+  startSerial: string;
+  endSerial: string;
+  sheets: string[][];
+  reprintMetadata?: Record<string, unknown> | null;
+  createdAt: string;
+};
+
 export type ReturnReason =
   | "DEFECTIVE"
   | "WRONG_ITEM"
@@ -1072,12 +1089,36 @@ export const api = {
     toDate?: string;
   }) => requestPaginated<RepairJobSummary>("/repairs", { page: 1, limit: 100, ...params }),
   getRepairJob: (id: string) => request<RepairJobDetail>(`/repairs/${id}`),
+  createQrStickerBatch: (payload: {
+    stickerCount: number;
+    codesPerSticker: number;
+    columns: number;
+    rows: number;
+    widthMm: number;
+    heightMm: number;
+    prefix?: string;
+    padLength?: number;
+  }) =>
+    request<QrStickerBatch>("/repairs/qr-stickers/batches", { method: "POST", body: JSON.stringify(payload) }),
+  getQrStickerBatch: (batchId: string) =>
+    request<QrStickerBatch>(`/repairs/qr-stickers/batches/${encodeURIComponent(batchId)}`),
+  printQrStickerUsb: (payload: {
+    printerName: string;
+    sheets: string[][];
+    brandName?: string;
+    widthMm: number;
+    heightMm: number;
+    columns: number;
+    rows: number;
+  }) =>
+    request<{ printedSheets: number }>("/repairs/qr-stickers/usb-print", { method: "POST", body: JSON.stringify(payload) }),
   getRepairPaymentSummary: (repairId: string) => request<RepairPaymentSummary>(`/payments/repairs/${repairId}/summary`),
   voidRepairPayment: (paymentId: string, payload: { reason: string }) =>
     request<unknown>(`/payments/${paymentId}/void`, { method: "POST", body: JSON.stringify(payload) }),
   createRepairJob: (payload: {
     outletId: string;
     customerId: string;
+    jobNo?: string;
     technicianId?: string;
     deviceBrand: string;
     deviceModel: string;

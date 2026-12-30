@@ -1,5 +1,20 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Repair QR sticker printing
+
+Open **Repairs -> QR stickers** to allocate unique 4-up repair label batches. The backend persists batches so staff can reprint by batch ID without consuming more serial numbers.
+
+The preferred transport is the Windows USB queue for the Xprinter XP-365B. Set `NEXT_PUBLIC_QR_USB_PRINTER_NAME` to the exact name shown in Windows **Printers & scanners**, or enter it in the sticker modal. The backend sends RAW TSPL directly to that printer queue with WinSpool; it must run on Windows for USB printing.
+
+For the native Windows print dialog, select **Windows Print Dialog (USB printer)**. Clicking **Open print dialog** opens a dedicated sticker print tab and invokes the browser print dialog, allowing staff to choose the USB printer and printer settings normally.
+
+For Windows, configure separate printer queues:
+
+- **Label/Gap queue:** Seagull or vendor Xprinter TSPL driver, 41 mm x 32 mm, 2 mm gap; used only by the TSPL bridge.
+- **POS receipt queue:** existing ESC/POS queue for bills and receipts; never assign QR sticker jobs to this queue.
+
+To test: print Sheet 1, verify `REP-0000000001` through `REP-0000000004`, and scan all four quadrants. Adjust dot scaling/slot positions in `src/lib/qr-stickers.ts` if needed. The browser print fallback is isolated on `@media print` pages of `41mm x 32mm` and is not a substitute for RAW TSPL hardware printing.
+
 ## Credit sales
 
 Select **Sell on credit** at checkout, enter the customer name and phone and a settlement date, and optionally collect a partial payment. Sales History labels credit bills as outstanding, overdue, or settled. Credit Sales in the dashboard lists outstanding and settled sales and allows staff with `payments:create` to record installments. An open register at the sale's outlet is required.
