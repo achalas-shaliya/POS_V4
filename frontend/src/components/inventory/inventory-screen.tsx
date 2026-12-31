@@ -832,9 +832,26 @@ export function InventoryScreen() {
       if (successCount > 0) {
         setBulkLines([]);
         setStockRefreshKey((key) => key + 1);
-        setMessage(`Batch complete: ${successCount} item${successCount !== 1 ? "s" : ""} processed.${errors.length ? ` ${errors.length} failed.` : ""}`);
+        const destinationType = restockMode === "purchase"
+          ? "WAREHOUSE"
+          : restockMode === "transfer"
+            ? sharedToType
+            : bulkLines[0].locationType;
+        const destinationId = restockMode === "purchase"
+          ? sharedLocationId
+          : restockMode === "transfer"
+            ? sharedToId
+            : bulkLines[0].locationId;
+        setWarehouseFilter(`${destinationType}:${destinationId}`);
+        setTablePage(1);
+        setActiveTab("stock");
+        setMessage(
+          `Batch complete: ${successCount} item${successCount !== 1 ? "s" : ""} restocked. Showing ${allLocations.find((location) => location.id === destinationId)?.name ?? "destination"} stock.`,
+        );
       }
-      if (errors.length > 0 && successCount === 0) setError(errors.join(" · "));
+      if (errors.length > 0) {
+        setError(errors.join(" · "));
+      }
     } finally {
       setRestocking(false);
     }

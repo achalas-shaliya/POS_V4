@@ -8,7 +8,7 @@
     "dev": "ts-node-dev --respawn --transpile-only --exit-child src/server.ts",
     "build": "tsc --project tsconfig.json",
     "start": "node dist/server.js",
-    "test": "node --import ts-node/register/transpile-only --test tests/qr-stickers.test.ts",
+    "test": "node --import ts-node/register/transpile-only --test tests/qr-stickers.test.ts tests/inventory-stock-filter.test.ts",
     "db:seed": "ts-node --transpile-only prisma/seed.ts",
     "db:reset-import": "ts-node --transpile-only prisma/reset-and-import.ts",
     "prisma:generate": "prisma generate",

@@ -161,7 +161,10 @@ export const listMovementsSchema = paginationSchema.extend({
 });
 
 export const stockFilterSchema = paginationSchema.extend({
-  lowStockOnly: z.coerce.boolean().optional(),
+  lowStockOnly: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
 });
 
 export const inventoryStockSchema = stockFilterSchema.extend({

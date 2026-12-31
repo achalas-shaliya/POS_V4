@@ -32,6 +32,7 @@ type CartLine = Product & {
 };
 
 const asMoney = (value: number) => `Rs. ${value.toFixed(2)}`;
+const getCartLineKey = (line: Pick<CartLine, "id" | "tierId">) => `${line.id}::${line.tierId ?? "default"}`;
 
 const mapStockToProduct = (row: StockRow): Product => ({
   id: row.id,
@@ -212,11 +213,11 @@ export function PosScreen() {
 
   const addToCart = (product: Product, tierId?: string, tierLabel?: string, tierPrice?: number) => {
     setCart((current) => {
-      const lineKey = tierId ? `${product.id}::${tierId}` : product.id;
-      const existing = current.find((line) => (tierId ? line.tierId === tierId : !line.tierId) && line.id === product.id);
+      const lineKey = getCartLineKey({ id: product.id, tierId });
+      const existing = current.find((line) => getCartLineKey(line) === lineKey);
       if (existing) {
         return current.map((line) =>
-          (tierId ? line.tierId === tierId : !line.tierId) && line.id === product.id
+          getCartLineKey(line) === lineKey
             ? { ...line, quantity: line.quantity + 1 }
             : line,
         );
@@ -237,15 +238,14 @@ export function PosScreen() {
       const activeTiersWithStock = tiers.filter((t) => t.isActive && t.quantity > 0);
       if (activeTiersWithStock.length === 0) {
         addToCart(product);
-      } else if (activeTiersWithStock.length === 1) {
-        const t = activeTiersWithStock[0];
-        addToCart(product, t.id, t.label, Number(t.sellingPrice));
       } else {
         setTierPickerProduct(product);
         setTierPickerTiers(activeTiersWithStock);
       }
-    } catch {
-      addToCart(product);
+    } catch (err) {
+      setScreenError(err instanceof Error
+        ? `Could not load this item's price tiers: ${err.message}`
+        : "Could not load this item's price tiers. Please try again before adding it to the sale.");
     }
   };
 
@@ -294,11 +294,11 @@ export function PosScreen() {
     }
   };
 
-  const setLineDiscount = (productId: string, value: string) => {
+  const setLineDiscount = (lineKey: string, value: string) => {
     setDiscountApprovalToken("");
     setCart((current) =>
       current.map((line) => {
-        if (line.id !== productId) return line;
+        if (getCartLineKey(line) !== lineKey) return line;
         const parsed = parseFloat(value);
         const discount = isNaN(parsed) || parsed < 0 ? 0 : parsed;
         return { ...line, discount };
@@ -306,18 +306,18 @@ export function PosScreen() {
     );
   };
 
-  const updateQuantity = (productId: string, delta: number) => {
+  const updateQuantity = (lineKey: string, delta: number) => {
     setCart((current) =>
       current
         .map((line) =>
-          line.id === productId ? { ...line, quantity: line.quantity + delta } : line,
+          getCartLineKey(line) === lineKey ? { ...line, quantity: line.quantity + delta } : line,
         )
         .filter((line) => line.quantity > 0),
     );
   };
 
-  const removeFromCart = (productId: string) => {
-    setCart((current) => current.filter((line) => line.id !== productId));
+  const removeFromCart = (lineKey: string) => {
+    setCart((current) => current.filter((line) => getCartLineKey(line) !== lineKey));
   };
 
   const returnedValue = useMemo(
@@ -676,8 +676,10 @@ export function PosScreen() {
                 Tap a product card to add items.
               </div>
             ) : (
-              cart.map((line) => (
-                <div key={line.id} className={`rounded-2xl border p-4 ${line.type !== "SERVICE" && line.quantity > line.stock ? "border-rose-400 bg-rose-50" : "border-line bg-surface"}`}>
+              cart.map((line) => {
+                const lineKey = getCartLineKey(line);
+                return (
+                <div key={lineKey} className={`rounded-2xl border p-4 ${line.type !== "SERVICE" && line.quantity > line.stock ? "border-rose-400 bg-rose-50" : "border-line bg-surface"}`}>
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold">{line.name}</p>
@@ -694,7 +696,7 @@ export function PosScreen() {
                     <div className="inline-flex items-center rounded-xl border border-line bg-white">
                       <button
                         type="button"
-                        onClick={() => updateQuantity(line.id, -1)}
+                        onClick={() => updateQuantity(lineKey, -1)}
                         className="px-3 py-2 text-sm font-bold text-muted transition hover:text-ink"
                       >
                         <Minus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -702,7 +704,7 @@ export function PosScreen() {
                       <span className="min-w-10 px-2 text-center text-sm font-semibold">{line.quantity}</span>
                       <button
                         type="button"
-                        onClick={() => updateQuantity(line.id, 1)}
+                        onClick={() => updateQuantity(lineKey, 1)}
                         disabled={line.type !== "SERVICE" && line.quantity >= line.stock}
                         className="px-3 py-2 text-sm font-bold text-muted transition hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
                       >
@@ -711,7 +713,7 @@ export function PosScreen() {
                       <span className="mx-1 h-5 w-px bg-line" />
                       <button
                         type="button"
-                        onClick={() => removeFromCart(line.id)}
+                        onClick={() => removeFromCart(lineKey)}
                         className="px-2.5 py-2 text-muted transition hover:text-rose-600"
                         aria-label="Remove item"
                       >
@@ -736,7 +738,7 @@ export function PosScreen() {
                         step={0.01}
                         placeholder="0.00"
                         value={line.discount > 0 ? line.discount : ""}
-                        onChange={(e) => setLineDiscount(line.id, e.target.value)}
+                        onChange={(e) => setLineDiscount(lineKey, e.target.value)}
                         className="w-20 bg-transparent text-xs font-semibold text-rose-600 outline-none placeholder:text-muted"
                       />
                     </div>
@@ -749,7 +751,7 @@ export function PosScreen() {
                     {line.discount > 0 && (
                       <button
                         type="button"
-                        onClick={() => setLineDiscount(line.id, "0")}
+                        onClick={() => setLineDiscount(lineKey, "0")}
                         className="text-xs text-muted transition hover:text-rose-600"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -757,7 +759,8 @@ export function PosScreen() {
                     )}
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -977,7 +980,7 @@ export function PosScreen() {
       {tierPickerProduct && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setTierPickerProduct(null)}>
           <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-lg font-bold">Select Price Tier</h2>
+            <h2 className="text-lg font-bold">Select Price</h2>
             <p className="mt-1 text-sm text-muted">{tierPickerProduct.name}</p>
             <div className="mt-4 space-y-2">
               {tierPickerTiers.map((tier) => (
