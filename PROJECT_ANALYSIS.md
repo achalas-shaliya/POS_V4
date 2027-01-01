@@ -314,12 +314,13 @@ Likely for hardware integration with cash drawer peripherals (serial port contro
 - `response.ts` — Response formatting helpers (sendSuccess, sendCreated, sendPaginated)
 
 #### Real-time
-**Location:** [backend/src/shared/realtime/repairRealtime.ts](backend/src/shared/realtime/repairRealtime.ts)
-- Socket.io server initialization
-- Namespaced events for repair job notifications:
+**Location:** [backend/src/shared/realtime/realtime.ts](backend/src/shared/realtime/realtime.ts)
+- Socket.IO connections require a valid access token for an active account.
+- Successful authenticated mutations emit a minimal `data:changed` invalidation event; clients refetch authorized API data.
+- Repair notifications remain available through:
   - `repair:job-created` — New job created
   - `repair:job-changed` — Job updated (status, parts, payments)
-- Scoped to specific outlets for real-time dashboards
+- The frontend debounces bursts and refreshes current views after reconnect or when a hidden tab becomes visible.
 
 #### Database Configuration
 **Location:** [backend/src/config/](backend/src/config/)
@@ -594,11 +595,10 @@ components/
    - Session persistence
    - Session expiration handling
 
-3. **realtime.ts** — Socket.io client wrapper
-   - Repair job real-time subscriptions
-   - Repair status change notifications
-   - Part additions/removals
-   - Payment updates
+3. **realtime.ts** and **use-realtime-refresh.ts** — Authenticated Socket.IO client and screen refresh hook
+   - Shared operational-data invalidation subscriptions
+   - Repair notifications
+   - Debounced refresh after changes, reconnects, and tab visibility changes
 
 4. **use-barcode-scanner.ts** — Barcode scanner hook
    - Keyboard input capture

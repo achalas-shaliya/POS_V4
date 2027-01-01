@@ -11,6 +11,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { api, type CashRegister, type CashMovement, type OutletRecord } from "@/lib/api";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 const money = (n: number | string) =>
   new Intl.NumberFormat("en-LK", { style: "currency", currency: "LKR" }).format(Number(n)).replace("LKR", "Rs.");
@@ -106,6 +107,7 @@ export function CashScreen() {
     void reload();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionKey]);
+  useRealtimeRefresh(() => { void reload(); });
 
   // ── Actions ───────────────────────────────────────────────────────────────
   const handleOpen = async () => {

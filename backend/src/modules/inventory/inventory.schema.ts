@@ -89,12 +89,14 @@ export const purchaseStockSchema = z.object({
   warehouseId: z.string().uuid(),
   itemId: z.string().uuid(),
   quantity: z.number().int().positive(),
+  batchId: z.string().uuid().optional(),
   note: z.string().max(500).optional(),
   // Tier support: supply exactly one of tierId OR newTier (or neither for tier-less restock)
   tierId: z.string().uuid().optional(),
   newTier: newTierSchema.optional(),
   // Cost price paid for this purchase batch (used to populate/compare tier cost)
   unitCost: z.number().nonnegative().optional(),
+  defaultSellingPrice: z.number().nonnegative().optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -161,7 +163,10 @@ export const listMovementsSchema = paginationSchema.extend({
 });
 
 export const stockFilterSchema = paginationSchema.extend({
-  lowStockOnly: z.coerce.boolean().optional(),
+  lowStockOnly: z
+    .enum(['true', 'false'])
+    .transform((value) => value === 'true')
+    .optional(),
 });
 
 export const inventoryStockSchema = stockFilterSchema.extend({

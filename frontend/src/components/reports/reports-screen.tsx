@@ -32,6 +32,7 @@ import {
   type StockRow,
   type NotificationStats,
 } from "@/lib/api";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -216,6 +217,7 @@ function SalesTab({ from, to, outletId }: { from: string; to: string; outletId: 
   }, [from, to, outletId, groupBy]);
 
   useEffect(() => { void load(); }, [load]);
+  useRealtimeRefresh(() => { void load(); });
 
   if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
@@ -358,6 +360,7 @@ function RepairsTab({ from, to, outletId }: { from: string; to: string; outletId
   }, [from, to, outletId]);
 
   useEffect(() => { void load(); }, [load]);
+  useRealtimeRefresh(() => { void load(); });
 
   if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
@@ -496,7 +499,6 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
   }, [selectedOutletId, selectedWarehouseId, scope, lowStockOnly, outlets, warehouses]);
 
   useEffect(() => { void load(); }, [load]);
-
   const loadMovements = useCallback(async () => {
     try {
       const mov = await api.getInventoryMovements({ page: movPage, limit: MOV_PAGE_SIZE });
@@ -508,6 +510,10 @@ function InventoryTab({ outletId: appliedOutletId }: { outletId: string }) {
   }, [movPage, MOV_PAGE_SIZE]);
 
   useEffect(() => { void loadMovements(); }, [loadMovements]);
+  useRealtimeRefresh(() => {
+    void load();
+    void loadMovements();
+  });
 
   const isArray  = Array.isArray(snapshot);
   const isTotals = snapshot && !isArray && "outlets" in snapshot;
@@ -848,6 +854,7 @@ function CashTab({ from, to, outletId }: { from: string; to: string; outletId: s
   }, [from, to, outletId]);
 
   useEffect(() => { void load(); }, [load]);
+  useRealtimeRefresh(() => { void load(); });
 
   if (loading && !summary) return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
@@ -949,7 +956,9 @@ function WarehouseHealthTab() {
   const [summaries, setSummaries] = useState<WarehouseSummary[]>([]);
   const [loading,   setLoading]   = useState(true);
   const [error,     setError]     = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
+  useRealtimeRefresh(() => setRefreshKey((current) => current + 1));
   useEffect(() => {
     const load = async () => {
       setLoading(true); setError(null);
@@ -969,7 +978,7 @@ function WarehouseHealthTab() {
       }
     };
     void load();
-  }, []);
+  }, [refreshKey]);
 
   if (loading)           return <div className="py-8"><LoadingSkeleton variant="cards" rows={3} /></div>;
   if (error)             return <p className="text-sm font-medium text-rose-600">{error}</p>;
@@ -1029,14 +1038,15 @@ function NotificationsTab({ from, to }: { from: string; to: string }) {
   const [stats, setStats] = useState<NotificationStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
+  useRealtimeRefresh(() => setRefreshKey((current) => current + 1));
   useEffect(() => {
-    setLoading(true);
     api.getNotificationStats({ fromDate: toISOFrom(from), toDate: toISOTo(to) })
       .then(setStats)
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load notification report"))
       .finally(() => setLoading(false));
-  }, [from, to]);
+  }, [from, to, refreshKey]);
 
   if (loading) return <div className="py-8"><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;
@@ -1067,14 +1077,16 @@ function ThirdPartyBillsTab({ from, to, outletId }: { from: string; to: string; 
   const [report, setReport] = useState<Awaited<ReturnType<typeof api.getThirdPartyBillReport>> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
+  useRealtimeRefresh(() => setRefreshKey((current) => current + 1));
   useEffect(() => {
     void api.getThirdPartyBillReport({
       ...(from && { fromDate: toISOFrom(from) }),
       ...(to && { toDate: toISOTo(to) }),
       ...(outletId && { outletId }),
     }).then(setReport).catch((err) => setError(err instanceof Error ? err.message : "Failed to load third-party bill report")).finally(() => setLoading(false));
-  }, [from, to, outletId]);
+  }, [from, to, outletId, refreshKey]);
 
   if (loading) return <div><LoadingSkeleton variant="table" rows={5} /></div>;
   if (error) return <p className="text-sm font-medium text-rose-600">{error}</p>;

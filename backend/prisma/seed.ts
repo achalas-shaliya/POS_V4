@@ -93,6 +93,7 @@ const roleSeeds: RoleSeed[] = [
       'payments:read',
       'cash:read',
       'cash:update',
+      'transfers:create',
       'transfers:read',
       'transfers:update',
       'returns:read',

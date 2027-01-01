@@ -31,6 +31,7 @@ import {
   type NotificationStats,
 } from "@/lib/api";
 import { subscribeRepairRealtime } from "@/lib/realtime";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 const money = (v: number) => `Rs. ${v.toFixed(2)}`;
 
@@ -92,6 +93,9 @@ export function OverviewScreen() {
   const [thirdPartyBills, setThirdPartyBills] = useState<{ totalBills: number; totalAmount: number; byCashier: Array<{ cashierName: string; count: number; totalAmount: number }> } | null>(null);
   const [loading, setLoading]     = useState(true);
   const [error, setError]         = useState<string | null>(null);
+  const [realtimeRefreshKey, setRealtimeRefreshKey] = useState(0);
+
+  useRealtimeRefresh(() => setRealtimeRefreshKey((current) => current + 1));
 
   useEffect(() => {
     let active = true;
@@ -129,7 +133,7 @@ export function OverviewScreen() {
       }
     };
 
-    void load();
+    void load(realtimeRefreshKey > 0);
 
     const intervalId = window.setInterval(() => {
       if (document.visibilityState !== "visible") return;
@@ -140,7 +144,7 @@ export function OverviewScreen() {
       active = false;
       window.clearInterval(intervalId);
     };
-  }, []);
+  }, [realtimeRefreshKey]);
 
   useEffect(() => {
     const unsubscribe = subscribeRepairRealtime(async () => {

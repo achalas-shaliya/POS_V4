@@ -2,7 +2,8 @@
 
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import Link from "next/link";
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type BrandRecord,
@@ -10,18 +11,22 @@ import {
   type InventoryStockRow,
   type ItemRecord,
   type OutletRecord,
+  type PriceTierRecord,
   type ReturnStockRow,
+  type StockMovementRecord,
   type SupplierReturnRecord,
   type WarehouseRecord,
 } from "@/lib/api";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { ItemBarcodePrintModal } from "./item-barcode-print-modal";
 import {
-  ArrowLeftRight,
   AlertTriangle,
   Award,
+  ChevronDown,
+  History,
   Package,
   PackagePlus,
   Pencil,
@@ -129,6 +134,17 @@ type TableRow = InventoryStockRow;
 
 const PAGE_SIZE = 15;
 const STOCK_SUGGESTION_LIMIT = 8;
+const RESTOCK_HISTORY_PAGE_SIZE = 500;
+
+type RestockHistoryBatch = {
+  id: string;
+  batchId: string | null;
+  createdAt: string;
+  warehouseId: string | null;
+  receivedBy: string | null;
+  totalQuantity: number;
+  movements: StockMovementRecord[];
+};
 
 const generateInternalEan13 = () => {
   const randomDigits = crypto.getRandomValues(new Uint8Array(10));
@@ -143,6 +159,7 @@ const generateInternalEan13 = () => {
 
 export function InventoryScreen() {
   const session = api.getSession();
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("ALL");
   const [rows, setRows] = useState<TableRow[]>([]);
@@ -200,6 +217,7 @@ export function InventoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [tablePage, setTablePage] = useState(1);
+  const [catalogRefreshKey, setCatalogRefreshKey] = useState(0);
   const [activeTab, setActiveTab] = useState<"return-stock" | "stock" | "services" | "category" | "brand" | "restock">("stock");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
@@ -219,23 +237,34 @@ export function InventoryScreen() {
   const [supplierSubmitting, setSupplierSubmitting] = useState(false);
 
   // Restock — bulk batch
-  type RestockMode = "purchase" | "adjust" | "transfer";
+  type RestockMode = "purchase" | "adjust";
+  type RestockView = "batch" | "history";
   type BulkLine = {
     id: string; itemId: string; qty: string;
     locationId: string; locationType: "WAREHOUSE" | "OUTLET"; note: string;
     // purchase-only tier fields
     unitCost?: string;
     tierId?: string;
+    tierLabel?: string;
+    tierSellingPrice?: string;
+    defaultSellingPrice?: string;
     newTierLabel?: string;
     newTierSellingPrice?: string;
     newTierDiscountPrice?: string;
   };
   const [restockMode, setRestockMode] = useState<RestockMode>("purchase");
-  // Shared locations (purchase = warehouse dest; transfer = from location)
+  const [restockView, setRestockView] = useState<RestockView>("batch");
+  const [restockHistory, setRestockHistory] = useState<StockMovementRecord[]>([]);
+  const [restockHistoryWarehouses, setRestockHistoryWarehouses] = useState<WarehouseRecord[]>([]);
+  const [restockHistoryPage, setRestockHistoryPage] = useState(1);
+  const [restockHistoryTotal, setRestockHistoryTotal] = useState(0);
+  const [restockHistoryRefreshKey, setRestockHistoryRefreshKey] = useState(0);
+  const [restockHistoryLoading, setRestockHistoryLoading] = useState(false);
+  const [restockHistoryError, setRestockHistoryError] = useState<string | null>(null);
+  const [expandedRestockBatches, setExpandedRestockBatches] = useState<Set<string>>(new Set());
+  // Shared location for purchase batches
   const [sharedLocationId,   setSharedLocationId]   = useState("");
   const [sharedLocationType, setSharedLocationType] = useState<"WAREHOUSE" | "OUTLET">("WAREHOUSE");
-  const [sharedToId,         setSharedToId]         = useState("");
-  const [sharedToType,       setSharedToType]       = useState<"WAREHOUSE" | "OUTLET">("OUTLET");
   // Growing lines
   const [bulkLines, setBulkLines] = useState<BulkLine[]>([]);
   // "Add line" row inputs
@@ -248,13 +277,16 @@ export function InventoryScreen() {
   const [addNote,     setAddNote]     = useState("");
   // Purchase-mode tier inputs
   const [addUnitCost,            setAddUnitCost]            = useState("");
+  const [addDefaultSellingPrice, setAddDefaultSellingPrice] = useState("");
   const [addTierMode,            setAddTierMode]            = useState<"none" | "existing" | "new">("none");
   const [addExistingTierId,      setAddExistingTierId]      = useState("");
   const [addNewTierLabel,        setAddNewTierLabel]        = useState("");
   const [addNewTierSellingPrice, setAddNewTierSellingPrice] = useState("");
   const [addNewTierDiscountPrice,setAddNewTierDiscountPrice]= useState("");
-  const [itemTiers,              setItemTiers]              = useState<import("@/lib/api").PriceTierRecord[]>([]);
+  const [itemTiers,              setItemTiers]              = useState<PriceTierRecord[]>([]);
   const [loadingTiers,           setLoadingTiers]           = useState(false);
+  const [currentLocationQty, setCurrentLocationQty] = useState<number | null>(null);
+  const [loadingLocationQty, setLoadingLocationQty] = useState(false);
   const [restocking,  setRestocking]  = useState(false);
   const [newRestockItemOpen, setNewRestockItemOpen] = useState(false);
   const [newRestockItemError, setNewRestockItemError] = useState<string | null>(null);
@@ -263,6 +295,74 @@ export function InventoryScreen() {
   const deferredSearch = useDeferredValue(search);
   const normalizedSearch = deferredSearch.trim().toLowerCase();
   const sessionKey = session?.accessToken ?? "";
+  const selectedRestockItem = items.find((item) => item.id === addItemId);
+  const canSelectRestockItem = restockMode === "purchase"
+    ? Boolean(sharedLocationId)
+    : Boolean(addLocId);
+
+  useEffect(() => {
+    if (!sessionKey || activeTab !== "restock" || restockView !== "history") return;
+    let active = true;
+    setRestockHistoryLoading(true);
+    setRestockHistoryError(null);
+    void Promise.all([
+      api.getStockMovements({
+        movementType: "PURCHASE",
+        page: restockHistoryPage,
+        limit: RESTOCK_HISTORY_PAGE_SIZE,
+      }),
+      api.listWarehouses({ includeInactive: true }),
+    ]).then(([response, warehouseRecords]) => {
+      if (!active) return;
+      setRestockHistory((current) => restockHistoryPage === 1 ? response.data : [...current, ...response.data]);
+      setRestockHistoryWarehouses(warehouseRecords);
+      if (restockHistoryPage === 1) setExpandedRestockBatches(new Set());
+      setRestockHistoryTotal(response.meta?.total ?? response.data.length);
+    }).catch((err) => {
+      if (active) {
+        setRestockHistoryError(err instanceof Error ? err.message : "Failed to load restocking history.");
+      }
+    }).finally(() => {
+      if (active) setRestockHistoryLoading(false);
+    });
+    return () => { active = false; };
+  }, [sessionKey, activeTab, restockView, restockHistoryPage, restockHistoryRefreshKey]);
+
+  const restockHistoryBatches = useMemo(() => {
+    const batches = new Map<string, RestockHistoryBatch>();
+    for (const movement of restockHistory) {
+      const batchId = movement.referenceId;
+      const id = batchId ? `batch:${batchId}` : `legacy:${movement.id}`;
+      const batch = batches.get(id);
+      if (batch) {
+        batch.movements.push(movement);
+        batch.totalQuantity += movement.quantity;
+        if (new Date(movement.createdAt) > new Date(batch.createdAt)) batch.createdAt = movement.createdAt;
+        continue;
+      }
+      batches.set(id, {
+        id,
+        batchId,
+        createdAt: movement.createdAt,
+        warehouseId: movement.toType === "WAREHOUSE" ? movement.toId : null,
+        receivedBy: movement.createdByUser?.fullName ?? null,
+        totalQuantity: movement.quantity,
+        movements: [movement],
+      });
+    }
+    return Array.from(batches.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  }, [restockHistory]);
+
+  const toggleRestockBatch = (batchId: string) => {
+    setExpandedRestockBatches((current) => {
+      const next = new Set(current);
+      if (next.has(batchId)) next.delete(batchId);
+      else next.add(batchId);
+      return next;
+    });
+  };
 
   const handleBarcodeScan = useCallback((code: string) => {
     setSearch(code);
@@ -307,6 +407,14 @@ export function InventoryScreen() {
     }
   }, []);
 
+  useRealtimeRefresh(() => {
+    setCatalogRefreshKey((current) => current + 1);
+    setStockRefreshKey((current) => current + 1);
+    setRestockHistoryRefreshKey((current) => current + 1);
+    setRestockHistoryPage(1);
+    void loadReturnStockViews();
+  });
+
   useEffect(() => {
     const bootstrap = async () => {
       if (!sessionKey) {
@@ -345,7 +453,55 @@ export function InventoryScreen() {
     };
 
     void bootstrap();
-  }, [sessionKey]);
+  }, [sessionKey, catalogRefreshKey]);
+
+  useEffect(() => {
+    if (restockMode !== "purchase" || !addItemId) {
+      setItemTiers([]);
+      setCurrentLocationQty(null);
+      setLoadingTiers(false);
+      setLoadingLocationQty(false);
+      return;
+    }
+
+    let active = true;
+    setCurrentLocationQty(null);
+    setLoadingTiers(true);
+    setLoadingLocationQty(Boolean(sharedLocationId));
+
+    const loadRestockDetails = async () => {
+      try {
+        const [tiers, stockResponse] = await Promise.all([
+          api.listPriceTiers(addItemId, true),
+          sharedLocationId && selectedRestockItem
+            ? api.getWarehouseStock(sharedLocationId, {
+              page: 1,
+              limit: 500,
+              search: selectedRestockItem.sku,
+            })
+            : Promise.resolve(null),
+        ]);
+        if (!active) return;
+        setItemTiers(tiers);
+        const stockRow = stockResponse?.data.find((row) => row.item.id === addItemId);
+        setCurrentLocationQty(stockRow?.quantity ?? 0);
+      } catch (err) {
+        if (active) {
+          setItemTiers([]);
+          setCurrentLocationQty(null);
+          setError(err instanceof Error ? err.message : "Failed to load item stock details");
+        }
+      } finally {
+        if (active) {
+          setLoadingTiers(false);
+          setLoadingLocationQty(false);
+        }
+      }
+    };
+
+    void loadRestockDetails();
+    return () => { active = false; };
+  }, [restockMode, addItemId, sharedLocationId, sharedLocationType, selectedRestockItem]);
 
   useEffect(() => {
     if (!stockReady) return;
@@ -690,6 +846,10 @@ export function InventoryScreen() {
   ];
 
   const addBulkLine = () => {
+    if (!canSelectRestockItem) {
+      setError("Select the destination/location before selecting an item.");
+      return;
+    }
     if (!addItemId) { setError("Select an item to add."); return; }
     const qty = parseInt(addQty, 10);
     if (!qty || qty <= 0) { setError("Enter a valid quantity."); return; }
@@ -703,6 +863,9 @@ export function InventoryScreen() {
     if (restockMode === "purchase" && addTierMode === "new" && !addNewTierSellingPrice) {
       setError("Enter a selling price for the new tier."); return;
     }
+    if (restockMode === "purchase" && (!addDefaultSellingPrice.trim() || !Number.isFinite(Number(addDefaultSellingPrice)) || Number(addDefaultSellingPrice) < 0)) {
+      setError("Enter a valid default selling price."); return;
+    }
     setError(null);
     setBulkLines((prev) => [
       ...prev,
@@ -714,7 +877,21 @@ export function InventoryScreen() {
         locationType: restockMode === "adjust" ? addLocType : sharedLocationType,
         note: addNote,
         ...(restockMode === "purchase" && addUnitCost ? { unitCost: addUnitCost } : {}),
-        ...(restockMode === "purchase" && addTierMode === "existing" ? { tierId: addExistingTierId } : {}),
+        ...(restockMode === "purchase" && addTierMode === "existing" ? {
+          tierId: addExistingTierId,
+          tierLabel: itemTiers.find((tier) => tier.id === addExistingTierId)?.label,
+          tierSellingPrice: itemTiers.find((tier) => tier.id === addExistingTierId)?.sellingPrice.toString(),
+        } : {}),
+        ...(restockMode === "purchase" ? {
+          defaultSellingPrice: addDefaultSellingPrice,
+          ...(addTierMode === "new" ? {
+            tierLabel: addNewTierLabel,
+            tierSellingPrice: addNewTierSellingPrice,
+          } : addTierMode === "none" ? {
+            tierLabel: "Item default price",
+            tierSellingPrice: addDefaultSellingPrice,
+          } : {}),
+        } : {}),
         ...(restockMode === "purchase" && addTierMode === "new" ? {
           newTierLabel: addNewTierLabel,
           newTierSellingPrice: addNewTierSellingPrice,
@@ -723,7 +900,7 @@ export function InventoryScreen() {
       },
     ]);
     setAddItemId(""); setAddItemSearch(""); setAddQty(""); setAddNote("");
-    setAddUnitCost(""); setAddTierMode("none"); setAddExistingTierId("");
+    setAddUnitCost(""); setAddDefaultSellingPrice(""); setAddTierMode("none"); setAddExistingTierId("");
     setAddNewTierLabel(""); setAddNewTierSellingPrice(""); setAddNewTierDiscountPrice("");
     setItemTiers([]);
   };
@@ -750,6 +927,7 @@ export function InventoryScreen() {
     if (existing) {
       setAddItemId(existing.id);
       setAddItemSearch(`${existing.name} (${existing.sku})`);
+      setAddDefaultSellingPrice(String(Number(existing.sellingPrice ?? 0)));
       setNewRestockItemOpen(false);
       setNewRestockItemError(null);
       setMessage(`Existing item found: ${existing.name} (${existing.sku}).`);
@@ -778,6 +956,7 @@ export function InventoryScreen() {
       setItems((current) => [created, ...current]);
       setAddItemId(created.id);
       setAddItemSearch(`${created.name} (${created.sku})`);
+      setAddDefaultSellingPrice(String(Number(created.sellingPrice ?? 0)));
       setNewRestockItemOpen(false);
       setMessage(`New item ${created.name} created and selected for restocking.`);
     } catch (err) {
@@ -789,16 +968,16 @@ export function InventoryScreen() {
 
   const handleBulkSubmit = async () => {
     if (bulkLines.length === 0) { setError("Add at least one item to the batch."); return; }
-    if ((restockMode === "purchase" || restockMode === "transfer") && !sharedLocationId) {
+    if (restockMode === "purchase" && !sharedLocationId) {
       setError("Select a location."); return;
     }
-    if (restockMode === "transfer" && !sharedToId) { setError("Select a destination."); return; }
 
     setRestocking(true);
     setError(null); setMessage(null);
     let successCount = 0;
     const errors: string[] = [];
     try {
+      const purchaseBatchId = restockMode === "purchase" ? crypto.randomUUID() : undefined;
       for (const line of bulkLines) {
         const qty = parseInt(line.qty, 10);
         try {
@@ -807,8 +986,10 @@ export function InventoryScreen() {
               warehouseId: sharedLocationId,
               itemId: line.itemId,
               quantity: qty,
+              ...(purchaseBatchId ? { batchId: purchaseBatchId } : {}),
               note: line.note || undefined,
               ...(line.unitCost ? { unitCost: parseFloat(line.unitCost) } : {}),
+              ...(line.defaultSellingPrice !== undefined ? { defaultSellingPrice: Number(line.defaultSellingPrice) } : {}),
               ...(line.tierId ? { tierId: line.tierId } : {}),
               ...(line.newTierLabel ? {
                 newTier: {
@@ -820,8 +1001,6 @@ export function InventoryScreen() {
             });
           } else if (restockMode === "adjust") {
             await api.adjustStock({ locationType: line.locationType, locationId: line.locationId, itemId: line.itemId, newQuantity: qty, note: line.note || undefined });
-          } else {
-            await api.transferStock({ fromType: sharedLocationType, fromId: sharedLocationId, toType: sharedToType, toId: sharedToId, itemId: line.itemId, quantity: qty, note: line.note || undefined });
           }
           successCount++;
         } catch (err) {
@@ -832,28 +1011,63 @@ export function InventoryScreen() {
       if (successCount > 0) {
         setBulkLines([]);
         setStockRefreshKey((key) => key + 1);
-        setMessage(`Batch complete: ${successCount} item${successCount !== 1 ? "s" : ""} processed.${errors.length ? ` ${errors.length} failed.` : ""}`);
+        const destinationType = restockMode === "purchase"
+          ? "WAREHOUSE"
+          : bulkLines[0].locationType;
+        const destinationId = restockMode === "purchase"
+          ? sharedLocationId
+          : bulkLines[0].locationId;
+        if (restockMode === "purchase" && successCount === bulkLines.length && errors.length === 0) {
+          const purchasedQuantities = new Map<string, number>();
+          for (const line of bulkLines) {
+            purchasedQuantities.set(
+              line.itemId,
+              (purchasedQuantities.get(line.itemId) ?? 0) + parseInt(line.qty, 10),
+            );
+          }
+          sessionStorage.setItem("pos-recent-restock", JSON.stringify({
+            warehouseId: sharedLocationId,
+            items: Array.from(purchasedQuantities, ([itemId, quantity]) => ({ itemId, quantity })),
+          }));
+          router.push("/dashboard/transfers");
+        } else {
+          setWarehouseFilter(`${destinationType}:${destinationId}`);
+          setTablePage(1);
+          setActiveTab("stock");
+          setMessage(
+            `Batch complete: ${successCount} item${successCount !== 1 ? "s" : ""} restocked. Showing ${allLocations.find((location) => location.id === destinationId)?.name ?? "destination"} stock.`,
+          );
+        }
       }
-      if (errors.length > 0 && successCount === 0) setError(errors.join(" · "));
+      if (errors.length > 0) {
+        setError(errors.join(" · "));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create restock batch.");
     } finally {
       setRestocking(false);
     }
   };
 
   const addLowStockToBatch = (r: TableRow) => {
-    setActiveTab("restock");
-    if (r.locationType === "WAREHOUSE") {
-      setRestockMode("purchase");
-      setSharedLocationId(r.locationId);
-      setSharedLocationType("WAREHOUSE");
-    } else {
-      setRestockMode("transfer");
-      setSharedLocationId(r.locationId);
-      setSharedLocationType("OUTLET");
+    if (r.locationType === "OUTLET") {
+      if (!session?.user?.permissions?.includes("transfers:create")) {
+        setError("You need transfer creation permission to request stock from another location.");
+        return;
+      }
+      sessionStorage.setItem("pos-open-transfer-create", "true");
+      router.push("/dashboard/transfers");
+      return;
     }
+    setActiveTab("restock");
+    setRestockView("batch");
+    setRestockMode("purchase");
+    setSharedLocationId(r.locationId);
+    setSharedLocationType("WAREHOUSE");
     const _item = items.find((i) => i.id === r.itemId);
     setAddItemId(r.itemId);
     setAddItemSearch(_item ? `${_item.name} (${_item.sku})` : "");
+    setAddDefaultSellingPrice(String(Number(_item?.sellingPrice ?? 0)));
     setAddQty("");
   };
 
@@ -1943,30 +2157,67 @@ export function InventoryScreen() {
       {/* Tab: Restock */}
       {activeTab === "restock" && (
         <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0">
-          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:flex-1 xl:min-h-0 xl:items-stretch">
+          <div className="mb-4 flex w-fit gap-1 rounded-xl border border-line bg-surface p-1">
+            <button
+              type="button"
+              onClick={() => setRestockView("batch")}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                restockView === "batch" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+              }`}
+            >
+              <PackagePlus className="h-4 w-4" aria-hidden="true" />
+              Restock batch
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setRestockView("history");
+                setRestockHistoryPage(1);
+              }}
+              className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+                restockView === "history" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+              }`}
+            >
+              <History className="h-4 w-4" aria-hidden="true" />
+              Restocking history
+            </button>
+          </div>
+          {restockView === "batch" ? (
+            <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:flex-1 xl:min-h-0 xl:items-stretch">
 
             {/* Left: settings + add-line form */}
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0 xl:overflow-y-auto">
-              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Bulk stock operation</p>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Inventory · Restock</p>
               <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><PackagePlus className="h-5 w-5 text-brand" aria-hidden="true" />Restock batch</h3>
 
               {/* Mode selector */}
               <div className="mt-4 flex rounded-xl border border-line bg-surface p-0.5 gap-0.5">
-                {(["purchase", "adjust", "transfer"] as const).map((m) => (
-                  <button key={m} type="button" onClick={() => { setRestockMode(m); setBulkLines([]); }}
+                {(["purchase", "adjust"] as const).map((m) => (
+                  <button key={m} type="button" onClick={() => {
+                    setRestockMode(m);
+                    setBulkLines([]);
+                    setAddItemId("");
+                    setAddItemSearch("");
+                    setAddQty("");
+                    setAddDefaultSellingPrice("");
+                    setAddLocId("");
+                    setAddTierMode("none");
+                    setAddExistingTierId("");
+                    setAddUnitCost("");
+                    setSharedLocationId("");
+                  }}
                     className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-semibold capitalize transition ${restockMode === m ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}>
-                    {m === "purchase" ? <Truck className="h-3.5 w-3.5" aria-hidden="true" /> : m === "adjust" ? <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" /> : <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                    {m === "purchase" ? "Purchase" : m === "adjust" ? "Adjust" : "Transfer"}
+                    {m === "purchase" ? <Truck className="h-3.5 w-3.5" aria-hidden="true" /> : <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {m === "purchase" ? "Purchase" : "Adjust"}
                   </button>
                 ))}
               </div>
               <p className="mt-2 text-xs text-muted">
                 {restockMode === "purchase" && "Receive new stock from a supplier into a warehouse. All lines go to the same warehouse."}
                 {restockMode === "adjust" && "Set exact quantities per location. Each line can have its own location."}
-                {restockMode === "transfer" && "Move stock between locations. All lines share the same from → to route."}
               </p>
 
-              {/* Shared location(s) */}
+              {/* Shared location */}
               <div className="mt-4 space-y-2">
                 {restockMode === "purchase" && (
                   <div>
@@ -1979,56 +2230,61 @@ export function InventoryScreen() {
                     </select>
                   </div>
                 )}
-                {restockMode === "transfer" && (
-                  <>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-muted">From location</label>
-                      <select value={sharedLocationId}
-                        onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setSharedLocationId(e.target.value); if (l) setSharedLocationType(l.type); }}
-                        className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
-                        <option value="">Select source…</option>
-                        {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="mb-1 block text-xs font-medium text-muted">To location</label>
-                      <select value={sharedToId}
-                        onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setSharedToId(e.target.value); if (l) setSharedToType(l.type); }}
-                        className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
-                        <option value="">Select destination…</option>
-                        {allLocations.filter((l) => l.id !== sharedLocationId).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                      </select>
-                    </div>
-                  </>
+                {restockMode === "adjust" && (
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-muted">Location</label>
+                    <select value={addLocId}
+                      onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setAddLocId(e.target.value); if (l) setAddLocType(l.type); }}
+                      className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
+                      <option value="">Select location…</option>
+                      {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+                    </select>
+                  </div>
                 )}
               </div>
 
               {/* Divider */}
               <div className="my-4 border-t border-line" />
-              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><Plus className="h-3.5 w-3.5" aria-hidden="true" />Add item to batch</p>
+              <div className="flex items-center gap-2">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-surface text-xs font-bold text-brand">
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <p className="text-sm font-semibold text-ink">Add item to batch</p>
+              </div>
 
               <div className="mt-2 space-y-2">
                 {/* Searchable item combobox */}
                 <div className="relative">
+                  <label htmlFor="restock-item-search" className="mb-1 block text-xs font-medium text-muted">
+                    {restockMode === "purchase" ? "Item to restock" : "Item to adjust"}
+                  </label>
                   <div className="relative">
                     <input
+                      id="restock-item-search"
                       type="text"
                       value={addItemSearch}
-                      onChange={(e) => { setAddItemSearch(e.target.value); setAddItemId(""); setAddItemOpen(true); }}
-                      onFocus={() => setAddItemOpen(true)}
+                      disabled={!canSelectRestockItem}
+                      onChange={(e) => { setAddItemSearch(e.target.value); setAddItemId(""); setAddDefaultSellingPrice(""); setAddItemOpen(true); }}
+                      onFocus={() => { if (canSelectRestockItem) setAddItemOpen(true); }}
                       onBlur={() => setTimeout(() => setAddItemOpen(false), 150)}
-                      placeholder="Search items by name, SKU, or barcode…"
-                      className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
+                      placeholder={canSelectRestockItem
+                        ? "Search items by name, SKU, or barcode…"
+                        : "Select destination/location first"}
+                      className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60"
                     />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
-                      <BarcodeIconButton onClick={() => { setCameraScannerTarget("restock-item"); setCameraScannerOpen(true); }} label="Scan restock item barcode" />
+                      <BarcodeIconButton
+                        disabled={!canSelectRestockItem}
+                        onClick={() => { setCameraScannerTarget("restock-item"); setCameraScannerOpen(true); }}
+                        label="Scan restock item barcode"
+                      />
                     </div>
                   </div>
-                  {addItemOpen && loading ? (
+                  {canSelectRestockItem && addItemOpen && loading ? (
                     <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white p-2 shadow-lg">
                       <LoadingSkeleton variant="list" rows={3} />
                     </div>
-                  ) : addItemOpen && (() => {
+                  ) : canSelectRestockItem && addItemOpen && (() => {
                     const q = addItemSearch.trim().toLowerCase();
                     const stockItems = items.filter((item) => item.type !== "SERVICE");
                     const filtered = q
@@ -2049,15 +2305,9 @@ export function InventoryScreen() {
                                 type="button"
                                 onMouseDown={async () => {
                                   setAddItemId(it.id); setAddItemSearch(`${it.name} (${it.sku})`); setAddItemOpen(false);
-                                  // Load existing tiers for purchase mode
+                                  setAddDefaultSellingPrice(String(Number(it.sellingPrice ?? 0)));
                                   if (restockMode === "purchase") {
-                                    setAddTierMode("none"); setAddExistingTierId(""); setItemTiers([]);
-                                    setLoadingTiers(true);
-                                    try {
-                                      const tiers = await api.listPriceTiers(it.id, true);
-                                      setItemTiers(tiers);
-                                    } catch { setItemTiers([]); }
-                                    finally { setLoadingTiers(false); }
+                                    setAddTierMode("none"); setAddExistingTierId("");
                                   }
                                 }}
                                 className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition hover:bg-surface ${
@@ -2091,20 +2341,50 @@ export function InventoryScreen() {
                   })()}
                 </div>
 
-                {/* Per-line location for adjust mode */}
-                {restockMode === "adjust" && (
-                  <select value={addLocId}
-                    onChange={(e) => { const l = allLocations.find((x) => x.id === e.target.value); setAddLocId(e.target.value); if (l) setAddLocType(l.type); }}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none">
-                    <option value="">Select location…</option>
-                    {allLocations.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-                  </select>
-                )}
-
                 {/* Price tier selection for purchase mode */}
                 {restockMode === "purchase" && addItemId && (
                   <div className="space-y-2 rounded-xl border border-line bg-surface/50 p-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Cost &amp; Pricing</p>
+                    <div className="rounded-lg border border-line bg-white p-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-muted">
+                        Current status · {warehouses.find((warehouse) => warehouse.id === sharedLocationId)?.name}
+                      </p>
+                      <p className="mt-2 text-sm font-semibold">
+                        {loadingLocationQty
+                          ? "Loading quantity…"
+                          : currentLocationQty === null
+                            ? "Warehouse quantity unavailable"
+                            : `${currentLocationQty} currently in this warehouse`}
+                      </p>
+                      <div className="mt-2 grid gap-1 text-xs text-muted sm:grid-cols-2">
+                        <p>Current cost: Rs.{Number(selectedRestockItem?.costPrice ?? 0).toFixed(2)}</p>
+                        <p>Current default selling: Rs.{Number(selectedRestockItem?.sellingPrice ?? 0).toFixed(2)}</p>
+                      </div>
+                      <label className="mt-3 block text-xs font-medium text-muted">Default item selling price · shared across locations</label>
+                      <input type="number" min="0" step="0.01" value={addDefaultSellingPrice}
+                        onChange={(e) => setAddDefaultSellingPrice(e.target.value)}
+                        placeholder="Leave unchanged"
+                        className="mt-1 w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm outline-none" />
+                      <div className="mt-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold text-muted">Available price tiers</p>
+                        </div>
+                        {loadingTiers ? (
+                          <LoadingSkeleton variant="list" rows={2} className="mt-2 max-w-xs" />
+                        ) : itemTiers.filter((tier) => tier.isActive && tier.quantity > 0).length === 0 ? (
+                          <p className="mt-1 text-xs text-muted">No stocked active tiers.</p>
+                        ) : (
+                          <ul className="mt-1 space-y-1">
+                            {itemTiers.filter((tier) => tier.isActive && tier.quantity > 0).map((tier) => (
+                              <li key={tier.id} className="flex flex-wrap justify-between gap-x-3 text-xs">
+                                <span>{tier.label} · {tier.quantity} available</span>
+                                <span>Cost Rs.{Number(tier.costPrice).toFixed(2)} · Sell Rs.{Number(tier.sellingPrice).toFixed(2)}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-muted">Cost &amp; batch pricing</p>
                     <input type="number" min="0" step="0.01" value={addUnitCost} onChange={(e) => setAddUnitCost(e.target.value)}
                       placeholder="Unit cost (optional)"
                       className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none" />
@@ -2115,14 +2395,14 @@ export function InventoryScreen() {
                         <select value={addTierMode} onChange={(e) => { setAddTierMode(e.target.value as "none" | "existing" | "new"); setAddExistingTierId(""); }}
                           className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none">
                           <option value="none">No tier (use item default price)</option>
-                          {itemTiers.length > 0 && <option value="existing">Add to existing tier</option>}
+                          {itemTiers.some((tier) => tier.isActive) && <option value="existing">Add to existing tier</option>}
                           <option value="new">Create new price tier</option>
                         </select>
-                        {addTierMode === "existing" && itemTiers.length > 0 && (
+                        {addTierMode === "existing" && itemTiers.some((tier) => tier.isActive) && (
                           <select value={addExistingTierId} onChange={(e) => setAddExistingTierId(e.target.value)}
                             className="w-full rounded-xl border border-line bg-white px-3 py-2 text-sm outline-none">
                             <option value="">Select tier…</option>
-                            {itemTiers.map((t) => (
+                            {itemTiers.filter((tier) => tier.isActive).map((t) => (
                               <option key={t.id} value={t.id}>
                                 {t.label} — Rs.{Number(t.sellingPrice).toFixed(2)} ({t.quantity} in stock{!t.isActive ? ", archived" : ""})
                               </option>
@@ -2150,17 +2430,20 @@ export function InventoryScreen() {
                 )}
 
                 <div className="flex gap-2">
-                  <input type="number" min="1" value={addQty} onChange={(e) => setAddQty(e.target.value)}
+                  <input type="number" min="1" value={addQty} onChange={(e) => setAddQty(e.target.value)} disabled={!addItemId}
                     placeholder={restockMode === "adjust" ? "New qty" : "Qty to add"}
-                    className="w-28 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" />
-                  <input type="text" value={addNote} onChange={(e) => setAddNote(e.target.value)}
+                    className="w-28 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60" />
+                  <input type="text" value={addNote} onChange={(e) => setAddNote(e.target.value)} disabled={!addItemId}
                     placeholder="Note (optional)"
-                    className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none" />
+                    className="flex-1 rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none disabled:cursor-not-allowed disabled:opacity-60" />
                 </div>
 
-                <button type="button" onClick={addBulkLine}
-                  className="btn-secondary w-full">
-                  + Add to batch
+                <button
+                  type="button"
+                  onClick={addBulkLine}
+                  disabled={!canSelectRestockItem || !addItemId}
+                  className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60">
+                  Add item to batch
                 </button>
               </div>
             </div>
@@ -2169,9 +2452,11 @@ export function InventoryScreen() {
             <div className="rounded-[28px] border border-line bg-white p-5 xl:flex xl:flex-col xl:min-h-0">
               <div className="flex items-center justify-between xl:shrink-0">
                 <div>
-                  <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Batch queue</p>
+                  <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Review before submitting</p>
                   <h3 className="mt-1 text-xl font-bold">
-                    {bulkLines.length === 0 ? "No items yet" : `${bulkLines.length} item${bulkLines.length !== 1 ? "s" : ""} queued`}
+                    {bulkLines.length === 0
+                      ? "Nothing added yet"
+                      : `${bulkLines.length} line${bulkLines.length !== 1 ? "s" : ""} · ${bulkLines.reduce((total, line) => total + (parseInt(line.qty, 10) || 0), 0)} total units`}
                   </h3>
                 </div>
                 {bulkLines.length > 0 && (
@@ -2202,7 +2487,7 @@ export function InventoryScreen() {
               <div className="mt-4 xl:flex-1 xl:overflow-y-auto xl:pr-1 space-y-2">
                 {bulkLines.length === 0 ? (
                   <p className="rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted text-center">
-                    Add items using the form on the left. Low-stock items appear above as quick-add chips.
+                    Choose a destination, select an item, and add its quantity. Your items will appear here for review.
                   </p>
                 ) : bulkLines.map((line, idx) => {
                   const item = items.find((i) => i.id === line.itemId);
@@ -2214,16 +2499,22 @@ export function InventoryScreen() {
                         <p className="truncate text-sm font-semibold text-ink">{item?.name ?? "Unknown"}</p>
                         <p className="truncate text-xs text-muted font-mono">
                           {item?.sku} · {restockMode === "adjust" ? locName : ""}
+                          {restockMode === "purchase" && line.tierLabel
+                            ? ` · ${line.tierLabel} · Rs.${Number(line.tierSellingPrice ?? 0).toFixed(2)}`
+                            : ""}
+                          {restockMode === "purchase" && line.defaultSellingPrice !== undefined
+                            ? ` · item default Rs.${Number(line.defaultSellingPrice).toFixed(2)}`
+                            : ""}
                           {line.note && ` · ${line.note}`}
                         </p>
                       </div>
                       <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
-                        restockMode === "adjust" ? "bg-sky-100 text-sky-700" : "bg-emerald-100 text-emerald-700"
+                        restockMode === "purchase" ? "bg-emerald-100 text-emerald-700" : "bg-sky-100 text-sky-700"
                       }`}>
                         {restockMode === "adjust" ? `→ ${line.qty}` : `+${line.qty}`}
                       </span>
-                      <button type="button" onClick={() => removeLine(line.id)}
-                        className="shrink-0 text-muted hover:text-rose-600 transition text-sm">
+                      <button type="button" onClick={() => removeLine(line.id)} aria-label={`Remove ${item?.name ?? "item"} from batch`}
+                        className="shrink-0 rounded-lg px-2 py-1 text-muted hover:text-rose-600 transition text-sm">
                         ✕
                       </button>
                     </div>
@@ -2239,17 +2530,138 @@ export function InventoryScreen() {
                     {" · "}
                     {restockMode === "purchase" && `Purchase → ${warehouses.find((w) => w.id === sharedLocationId)?.name ?? "warehouse"}`}
                     {restockMode === "adjust" && "Manual adjustment per location"}
-                    {restockMode === "transfer" && `Transfer: ${allLocations.find((l) => l.id === sharedLocationId)?.name ?? "?"} → ${allLocations.find((l) => l.id === sharedToId)?.name ?? "?"}`}
                   </div>
                 )}
                 <button type="button" onClick={handleBulkSubmit} disabled={restocking || bulkLines.length === 0}
                   className="btn-primary w-full disabled:cursor-not-allowed disabled:opacity-60">
-                  {restocking ? `Processing ${bulkLines.length} item${bulkLines.length !== 1 ? "s" : ""}…` : `Submit batch (${bulkLines.length})`}
+                  {restocking
+                    ? `Processing ${bulkLines.length} line${bulkLines.length !== 1 ? "s" : ""}…`
+                    : restockMode === "purchase"
+                      ? `Receive stock (${bulkLines.length})`
+                      : `Save adjustment (${bulkLines.length})`}
                 </button>
               </div>
             </div>
+            </div>
+          ) : (
+            <section className="rounded-[28px] border border-line bg-white p-5 xl:flex-1 xl:min-h-0 xl:flex xl:flex-col">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Inventory · Restock</p>
+                  <h3 className="mt-1 flex items-center gap-2 text-xl font-bold">
+                    <History className="h-5 w-5 text-brand" aria-hidden="true" />
+                    Restocking history
+                  </h3>
+                  <p className="mt-1 text-sm text-muted">
+                    Previously received stock, newest first. Older receipts are shown individually because they were not batch-tracked.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRestockHistoryPage(1);
+                    setRestockHistoryRefreshKey((key) => key + 1);
+                  }}
+                  disabled={restockHistoryLoading}
+                  className="rounded-xl border border-line px-3 py-2 text-sm font-semibold text-ink transition hover:border-brand disabled:opacity-50"
+                >
+                  Refresh
+                </button>
+              </div>
 
-          </div>
+              {restockHistoryError && (
+                <p role="alert" className="mt-4 text-sm font-medium text-rose-600">{restockHistoryError}</p>
+              )}
+              <div className="mt-4 space-y-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
+                {restockHistoryLoading && restockHistory.length === 0 ? (
+                  <LoadingSkeleton variant="list" rows={4} />
+                ) : restockHistoryBatches.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
+                    No restocking history found.
+                  </p>
+                ) : restockHistoryBatches.map((batch) => {
+                  const expanded = expandedRestockBatches.has(batch.id);
+                  const warehouseName = restockHistoryWarehouses.find((warehouse) => warehouse.id === batch.warehouseId)?.name
+                    ?? warehouses.find((warehouse) => warehouse.id === batch.warehouseId)?.name
+                    ?? batch.warehouseId
+                    ?? "—";
+                  return (
+                    <article key={batch.id} className="overflow-hidden rounded-2xl border border-line">
+                      <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 bg-white p-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_auto]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink">
+                            {batch.batchId ? `Batch ${batch.batchId.slice(0, 8).toUpperCase()}` : "Legacy receipt"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">{new Date(batch.createdAt).toLocaleString()}</p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted">Warehouse</p>
+                          <p className="mt-0.5 truncate text-sm font-medium text-ink" title={warehouseName}>{warehouseName}</p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted">Items · Total units</p>
+                          <p className="mt-0.5 text-sm font-semibold text-emerald-700">
+                            {batch.movements.length} · +{batch.totalQuantity}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted">Received by</p>
+                          <p className="mt-0.5 truncate text-sm font-medium text-ink" title={batch.receivedBy ?? "—"}>{batch.receivedBy ?? "—"}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleRestockBatch(batch.id)}
+                          aria-expanded={expanded}
+                          className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-line px-3 py-2 text-sm font-semibold text-ink hover:border-brand"
+                        >
+                          {expanded ? "Hide items" : "View items"}
+                          <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {expanded && (
+                        <div className="border-t border-line bg-surface p-4">
+                          <div className="space-y-2">
+                            {batch.movements.map((movement) => (
+                              <div key={movement.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-white px-3 py-2.5">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-ink">{movement.item.name}</p>
+                                  <p className="font-mono text-xs text-muted">{movement.item.sku}</p>
+                                </div>
+                                <p className="rounded-full bg-emerald-50 px-2.5 py-1 text-sm font-semibold text-emerald-700">+{movement.quantity}</p>
+                                {movement.note && <p className="col-span-2 break-words text-xs text-muted">{movement.note}</p>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-muted">
+                  Showing {restockHistoryBatches.length} batches ({restockHistory.length} of {restockHistoryTotal} item receipts)
+                </p>
+                {restockHistory.length < restockHistoryTotal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (restockHistoryError) {
+                        setRestockHistoryRefreshKey((key) => key + 1);
+                      } else {
+                        setRestockHistoryPage((page) => page + 1);
+                      }
+                    }}
+                    disabled={restockHistoryLoading}
+                    className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-40"
+                  >
+                    {restockHistoryLoading ? "Loading…" : restockHistoryError ? "Retry loading" : "Load older history"}
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
         </div>
       )}
 

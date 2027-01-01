@@ -4,7 +4,7 @@ import { AppError, notFound } from '../../shared/middleware/errorHandler';
 import { SaleStatus, RepairStatus, PaymentStatus, RegisterStatus, CashMovementType } from '../../generated/prisma/enums';
 import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './payment.repository';
-import { notifyRepairJobChanged } from '../../shared/realtime/repairRealtime';
+import { notifyRepairJobChanged } from '../../shared/realtime/realtime';
 import type {
   RecordSalePaymentInput,
   RecordRepairPaymentInput,

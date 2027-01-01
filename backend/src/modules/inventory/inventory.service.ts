@@ -306,6 +306,7 @@ export const purchaseStock = async (data: PurchaseStockInput, userId: string) =>
       movementType: MovementType.PURCHASE,
       quantity: data.quantity,
       note: data.note,
+      referenceId: data.batchId,
       itemId: data.itemId,
       toType: LocationType.WAREHOUSE,
       toId: data.warehouseId,
@@ -327,6 +328,13 @@ export const purchaseStock = async (data: PurchaseStockInput, userId: string) =>
         discountPrice: data.newTier.discountPrice,
         quantity: data.quantity,
         createdById: userId,
+      });
+    }
+
+    if (data.defaultSellingPrice !== undefined) {
+      await tx.item.update({
+        where: { id: data.itemId },
+        data: { sellingPrice: data.defaultSellingPrice },
       });
     }
   });

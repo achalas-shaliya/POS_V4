@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '../../config/database';
 import type { AuthenticatedRequest } from '../types';
+import { notifyDataChanged } from '../realtime/realtime';
 
 const MUTATION_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const SENSITIVE_KEYS = /password|token|secret|authorization|accessToken|refresh/i;
@@ -32,6 +33,11 @@ export const auditMutation = (req: Request, res: Response, next: NextFunction): 
     if (!user?.id || res.statusCode < 200 || res.statusCode >= 300) return;
 
     const { action, entityType } = actionFor(req.method, req.originalUrl);
+    notifyDataChanged({
+      module: entityType.toLowerCase(),
+      action,
+      changedAt: new Date().toISOString(),
+    });
     const params = req.params as Record<string, string>;
     const entityId = Object.values(params).find((value) => typeof value === 'string' && value.length > 0);
     const forwarded = req.headers['x-forwarded-for'];
