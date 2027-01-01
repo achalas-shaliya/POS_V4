@@ -13,6 +13,7 @@ import {
   type ReturnSummary,
   type SaleReceipt,
 } from "@/lib/api";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
@@ -112,6 +113,7 @@ export function ReturnsScreen() {
   }, [statusFilter]);
 
   useEffect(() => { void loadReturns(); }, [loadReturns]);
+  useRealtimeRefresh(() => { void loadReturns(); });
 
   useEffect(() => {
     api.listOutlets().then(setOutlets).catch(() => { /* non-critical */ });

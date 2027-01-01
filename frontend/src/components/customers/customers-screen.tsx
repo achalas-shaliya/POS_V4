@@ -4,6 +4,7 @@ import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { Search, UserPlus, Users } from "lucide-react";
 import { api, type CustomerRecord } from "@/lib/api";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 const EMPTY_FORM = { name: "", phone: "", email: "" };
 
@@ -33,6 +34,7 @@ export function CustomersScreen() {
   }, [search]);
 
   useEffect(() => { void load(); }, [load]);
+  useRealtimeRefresh(() => { void load(); });
 
   const handleCreate = async () => {
     if (!form.name.trim() || !form.phone.trim()) {

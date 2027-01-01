@@ -18,6 +18,7 @@ import {
   type WarehouseRecord,
 } from "@/lib/api";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { ItemBarcodePrintModal } from "./item-barcode-print-modal";
@@ -216,6 +217,7 @@ export function InventoryScreen() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [tablePage, setTablePage] = useState(1);
+  const [catalogRefreshKey, setCatalogRefreshKey] = useState(0);
   const [activeTab, setActiveTab] = useState<"return-stock" | "stock" | "services" | "category" | "brand" | "restock">("stock");
   const [lowStockOnly, setLowStockOnly] = useState(false);
   const [cameraScannerOpen, setCameraScannerOpen] = useState(false);
@@ -405,6 +407,14 @@ export function InventoryScreen() {
     }
   }, []);
 
+  useRealtimeRefresh(() => {
+    setCatalogRefreshKey((current) => current + 1);
+    setStockRefreshKey((current) => current + 1);
+    setRestockHistoryRefreshKey((current) => current + 1);
+    setRestockHistoryPage(1);
+    void loadReturnStockViews();
+  });
+
   useEffect(() => {
     const bootstrap = async () => {
       if (!sessionKey) {
@@ -443,7 +453,7 @@ export function InventoryScreen() {
     };
 
     void bootstrap();
-  }, [sessionKey]);
+  }, [sessionKey, catalogRefreshKey]);
 
   useEffect(() => {
     if (restockMode !== "purchase" || !addItemId) {

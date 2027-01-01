@@ -14,6 +14,7 @@ import {
   type UserRecord,
 } from "@/lib/api";
 import { subscribeRepairRealtime } from "@/lib/realtime";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import Link from "next/link";
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
@@ -275,6 +276,33 @@ export function RepairScreen() {
       unsubscribe();
     };
   }, [loadJobs, loadSelectedJob, selectedJobId, sessionKey, statusFilter]);
+
+  useRealtimeRefresh(() => {
+    void loadJobs(statusFilter)
+      .then(async (data) => {
+        const nextSelectedId = selectedJobId
+          ? (data.some((job) => job.id === selectedJobId) ? selectedJobId : (data[0]?.id ?? ""))
+          : (data[0]?.id ?? "");
+        if (nextSelectedId !== selectedJobId) {
+          setSelectedJobId(nextSelectedId);
+        } else if (nextSelectedId) {
+          await loadSelectedJob(nextSelectedId);
+        } else {
+          setSelectedJob(null);
+        }
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh repairs"));
+
+    const outletId = outlets[0]?.id;
+    if (outletId) {
+      void api.getOutletStock(outletId, { page: 1, limit: 500 })
+        .then((response) => setPartsCatalog(response.data.filter(
+          (row) => (row.item as { type?: string }).type === "SPARE_PART" ||
+            partsCatalog.some((part) => part.item.id === row.item.id),
+        )))
+        .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh spare-part stock"));
+    }
+  });
 
   const filteredParts = useMemo(
     () =>

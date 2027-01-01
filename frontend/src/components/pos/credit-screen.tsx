@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type SaleReceipt } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { getCreditStatus } from "@/lib/credit";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 const money = (value: number | string) => `Rs. ${Number(value).toFixed(2)}`;
 
@@ -40,6 +41,7 @@ export function CreditScreen() {
   }, [page, search, status]);
 
   useEffect(() => { void load(); }, [load]);
+  useRealtimeRefresh(() => { void load(); });
 
   const selectSale = (sale: SaleReceipt) => {
     setSelected(sale);

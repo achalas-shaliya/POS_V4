@@ -17,6 +17,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { api, type AuditLogRecord, type DeviceRecord, type NotificationConfig, type OutletRecord, type Permission, type Role, type UserRecord, type WarehouseRecord, type ThirdPartyBillProvider } from "@/lib/api";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 type UserForm = {
   fullName: string;
@@ -103,7 +104,7 @@ export function AdminScreen() {
     templateLanguage: "en",
   });
 
-  const loadAdminData = async () => {
+  const loadAdminData = async (preserveFormState = false) => {
     const [usersResponse, devicesResponse, rolesResponse, permissionsResponse, outletsResponse, warehousesResponse, notificationResponse, thirdPartyProvidersResponse] = await Promise.all([
       api.listUsers({ page: 1, limit: 100 }),
       api.listDevices({ page: 1, limit: 100 }),
@@ -123,18 +124,20 @@ export function AdminScreen() {
     setWarehouses(warehousesResponse);
     setThirdPartyProviders(thirdPartyProvidersResponse);
     setNotificationConfig(notificationResponse);
-    setNotificationForm((current) => ({
-      ...current,
-      isEnabled: notificationResponse.isEnabled,
-      provider: notificationResponse.provider,
-      phoneNumberId: notificationResponse.phoneNumberId ?? "",
-      businessAccountId: notificationResponse.businessAccountId ?? "",
-      templateLanguage: notificationResponse.templateLanguage,
-    }));
-    setUserForm((current) => ({
-      ...current,
-      roleId: current.roleId || rolesResponse[0]?.id || "",
-    }));
+    if (!preserveFormState) {
+      setNotificationForm((current) => ({
+        ...current,
+        isEnabled: notificationResponse.isEnabled,
+        provider: notificationResponse.provider,
+        phoneNumberId: notificationResponse.phoneNumberId ?? "",
+        businessAccountId: notificationResponse.businessAccountId ?? "",
+        templateLanguage: notificationResponse.templateLanguage,
+      }));
+      setUserForm((current) => ({
+        ...current,
+        roleId: current.roleId || rolesResponse[0]?.id || "",
+      }));
+    }
   };
 
   useEffect(() => {
@@ -172,6 +175,15 @@ export function AdminScreen() {
 
     void bootstrap();
   }, [sessionKey]);
+
+  useRealtimeRefresh(() => {
+    void loadAdminData(true).catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh admin data"));
+    if (activeTab === "activity") {
+      void api.listAuditLogs({ page: 1, limit: 50, search: auditSearch.trim() || undefined })
+        .then((result) => setAuditLogs(result.data))
+        .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh activity log"));
+    }
+  });
 
   const filteredUsers = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -1037,7 +1049,7 @@ export function AdminScreen() {
                   </div>
                   <div className="mt-4 flex gap-2">
                     <button type="button" onClick={() => editThirdPartyProvider(provider)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">Edit</button>
-                    <button type="button" onClick={() => void api.updateThirdPartyBillProvider(provider.id, { isActive: !provider.isActive }).then(loadAdminData)} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">{provider.isActive ? "Deactivate" : "Activate"}</button>
+                    <button type="button" onClick={() => void api.updateThirdPartyBillProvider(provider.id, { isActive: !provider.isActive }).then(() => loadAdminData())} className="rounded-xl border border-line px-3 py-2 text-xs font-semibold">{provider.isActive ? "Deactivate" : "Activate"}</button>
                   </div>
                 </article>
               ))}

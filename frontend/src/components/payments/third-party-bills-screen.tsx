@@ -4,6 +4,7 @@ import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import { useCallback, useEffect, useState } from "react";
 import { Building2, CreditCard, ReceiptText, RefreshCw, Wallet } from "lucide-react";
 import { api, type OutletRecord, type ThirdPartyBillRecord, type ThirdPartyBillProvider } from "@/lib/api";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 const money = (value: number | string) => `Rs. ${Number(value).toFixed(2)}`;
 
@@ -57,6 +58,7 @@ export function ThirdPartyBillsScreen() {
   }, []);
 
   useEffect(() => { void loadBills(); }, [loadBills]);
+  useRealtimeRefresh(() => { void loadBills(); });
 
   const sendThirdPartyWhatsapp = async () => {
     if (!selectedBill?.customerPhone) {

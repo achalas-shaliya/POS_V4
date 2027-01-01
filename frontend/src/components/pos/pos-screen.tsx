@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ItemRecord, type OutletRecord, type StockRow, type SaleReceipt, type PriceTierRecord } from "@/lib/api";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { PaymentModal } from "./payment-modal";
 import { ReceiptModal } from "./receipt-modal";
@@ -75,6 +76,7 @@ export function PosScreen() {
   const session = api.getSession();
   const sessionKey = session?.accessToken ?? "";
   const [query, setQuery] = useState("");
+  const [stockRefreshKey, setStockRefreshKey] = useState(0);
   const [outlets, setOutlets] = useState<OutletRecord[]>([]);
   const [selectedOutletId, setSelectedOutletId] = useState("");
   const [products, setProducts] = useState<Product[]>([]);
@@ -127,6 +129,8 @@ export function PosScreen() {
     targetRef: searchInputRef,
     onScan: handleBarcodeScan,
   });
+
+  useRealtimeRefresh(() => setStockRefreshKey((current) => current + 1));
 
   useEffect(() => {
     const stored = sessionStorage.getItem("pos-exchange-session");
@@ -193,7 +197,7 @@ export function PosScreen() {
 
     void loadStock();
     return () => { active = false; };
-  }, [query, selectedOutletId, sessionKey]);
+  }, [query, selectedOutletId, sessionKey, stockRefreshKey]);
 
   const filteredProducts = useMemo(() => {
     return products;

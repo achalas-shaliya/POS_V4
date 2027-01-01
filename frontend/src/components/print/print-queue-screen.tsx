@@ -7,6 +7,7 @@ import { api, type PrintJobRecord, type SaleReceipt, type RepairJobDetail, type 
 import { ReceiptModal } from "@/components/pos/receipt-modal";
 import { RepairReceiptModal } from "@/components/repair/repair-receipt-modal";
 import { ThirdPartyBillReceiptModal } from "@/components/payments/third-party-bill-receipt-modal";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 const DATE_FMT = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
@@ -36,6 +37,7 @@ export function PrintQueueScreen() {
   }, [status]);
 
   useEffect(() => { void loadJobs(true); }, [loadJobs]);
+  useRealtimeRefresh(() => { void loadJobs(); });
 
   useEffect(() => {
     if (status !== "PENDING") return;

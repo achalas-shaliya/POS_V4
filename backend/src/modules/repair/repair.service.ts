@@ -8,7 +8,7 @@ import { getPaginationArgs } from '../../shared/utils/pagination';
 import * as repo from './repair.repository';
 import * as invRepo from '../inventory/inventory.repository';
 import { recordCashFromPayment } from '../cash/cash.service';
-import { notifyRepairJobCreated, notifyRepairJobChanged } from '../../shared/realtime/repairRealtime';
+import { notifyRepairJobCreated, notifyRepairJobChanged } from '../../shared/realtime/realtime';
 import { enqueuePrintJob } from '../print/print.service';
 import { ALLOWED_TRANSITIONS } from './repair.schema';
 import type {

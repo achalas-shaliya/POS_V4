@@ -15,6 +15,7 @@ import {
 import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 type LocationType = "WAREHOUSE" | "OUTLET";
 
@@ -93,6 +94,7 @@ export function TransferScreen() {
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
   const [sourceStock, setSourceStock] = useState<Map<string, number>>(new Map());
   const [sourceStockLoading, setSourceStockLoading] = useState(false);
+  const [sourceStockRefreshKey, setSourceStockRefreshKey] = useState(0);
 
   // ── Transfer builder ────────────────────────────────────────────────────
   const [fromType, setFromType] = useState<LocationType>("WAREHOUSE");
@@ -138,6 +140,19 @@ export function TransferScreen() {
   const [detailTransfer, setDetailTransfer] = useState<TransferRecord | null>(null);
 
   const sessionKey = session?.accessToken ?? "";
+
+  useRealtimeRefresh(() => {
+    setSourceStockRefreshKey((current) => current + 1);
+    void api.listTransfers({ page: 1, limit: 100 })
+      .then(({ data }) => {
+        setTransfers(data);
+        setDetailTransfer((current) => current ? data.find((transfer) => transfer.id === current.id) ?? current : null);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh transfers"));
+    void api.listItems({ page: 1, limit: 500, isActive: true })
+      .then(({ data }) => setItems(data.filter((item) => item.type !== "SERVICE")))
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh items"));
+  });
 
   // ── Bootstrap ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -305,7 +320,7 @@ export function TransferScreen() {
     };
     void loadSourceStock();
     return () => { active = false; };
-  }, [fromType, fromId]);
+  }, [fromType, fromId, sourceStockRefreshKey]);
 
   const addToBasket = () => {
     const quantity = Number(pickerQty);

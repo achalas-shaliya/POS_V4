@@ -1,43 +1,95 @@
-import { io } from "socket.io-client";
+import { io, type Socket } from "socket.io-client";
+import { api } from "./api";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:5000/api/v1";
+type RepairRealtimePayload = {
+  repairId: string;
+  jobNo: string;
+  outletId: string;
+  action?: string;
+};
 
-type RepairEvent = {
-  type: "repair:job-created" | "repair:job-changed";
-  payload: {
-    repairId: string;
-    jobNo: string;
-    outletId: string;
-    action?:
-      | "UPDATED"
-      | "STATUS_CHANGED"
-      | "PART_ADDED"
-      | "PART_REMOVED"
-      | "PAYMENT_ADDED"
-      | "SETTLED";
+export type DataChangeEvent = {
+  module: string;
+  action: string;
+  changedAt: string;
+};
+
+type RepairHandler = (event: RepairRealtimePayload) => void;
+type DataHandler = (event: DataChangeEvent) => void;
+
+let socket: Socket | null = null;
+let hasConnected = false;
+const repairHandlers = new Set<RepairHandler>();
+const dataHandlers = new Set<DataHandler>();
+const reconnectHandlers = new Set<() => void>();
+
+const getSocket = () => {
+  if (socket) return socket;
+  const token = api.getSession()?.accessToken;
+  if (!token) return null;
+
+  const apiOrigin = api.baseUrl.replace(/\/api\/v1\/?$/, "");
+  if (!apiOrigin) return null;
+
+  socket = io(apiOrigin, {
+    path: "/api/v1/socket.io",
+    withCredentials: true,
+    auth: (callback) => callback({ token: api.getSession()?.accessToken }),
+    transports: ["websocket", "polling"],
+    reconnection: true,
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 500,
+    reconnectionDelayMax: 5000,
+  });
+
+  socket.on("repair:job-created", (event: RepairRealtimePayload) => {
+    for (const handler of repairHandlers) handler(event);
+  });
+  socket.on("repair:job-changed", (event: RepairRealtimePayload) => {
+    for (const handler of repairHandlers) handler(event);
+  });
+  socket.on("repair:job-updated", (event: RepairRealtimePayload) => {
+    for (const handler of repairHandlers) handler(event);
+  });
+  socket.on("data:changed", (event: DataChangeEvent) => {
+    for (const handler of dataHandlers) handler(event);
+  });
+  socket.on("connect", () => {
+    if (hasConnected) {
+      for (const handler of reconnectHandlers) handler();
+    }
+    hasConnected = true;
+  });
+
+  return socket;
+};
+
+const releaseSocketIfUnused = () => {
+  if (repairHandlers.size || dataHandlers.size || reconnectHandlers.size) return;
+  socket?.disconnect();
+  socket = null;
+  hasConnected = false;
+};
+
+export const subscribeRepairRealtime = (handler: RepairHandler) => {
+  repairHandlers.add(handler);
+  getSocket();
+  return () => {
+    repairHandlers.delete(handler);
+    releaseSocketIfUnused();
   };
 };
 
-const toSocketOrigin = (apiBaseUrl: string) => {
-  const normalized = apiBaseUrl.endsWith("/") ? apiBaseUrl.slice(0, -1) : apiBaseUrl;
-  return normalized.replace(/\/api\/v1$/i, "");
-};
-
-export const subscribeRepairRealtime = (
-  onRepairJobCreated: (event: RepairEvent["payload"]) => void,
+export const subscribeDataRealtime = (
+  handler: DataHandler,
+  onReconnect?: () => void,
 ) => {
-  const socketOrigin = toSocketOrigin(API_BASE_URL);
-  const socket = io(socketOrigin, {
-    path: "/api/v1/socket.io",
-    transports: ["websocket"],
-    withCredentials: true,
-  });
-
-  socket.on("repair:job-created", onRepairJobCreated);
-  socket.on("repair:job-changed", onRepairJobCreated);
-
+  dataHandlers.add(handler);
+  if (onReconnect) reconnectHandlers.add(onReconnect);
+  getSocket();
   return () => {
-    socket.close();
+    dataHandlers.delete(handler);
+    if (onReconnect) reconnectHandlers.delete(onReconnect);
+    releaseSocketIfUnused();
   };
 };

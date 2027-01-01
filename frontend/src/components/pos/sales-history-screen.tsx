@@ -12,6 +12,7 @@ import { ThirdPartyBillReceiptModal } from "@/components/payments/third-party-bi
 import { CameraBarcodeScannerModal } from "./camera-barcode-scanner-modal";
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -157,6 +158,12 @@ export function SalesHistoryScreen() {
     if (billType === "REPAIR") void loadRepairHistory();
     if (billType === "THIRD_PARTY") void loadThirdPartyHistory();
   }, [billType, loadSales, loadRepairHistory, loadThirdPartyHistory]);
+
+  useRealtimeRefresh(() => {
+    if (billType === "POS") void loadSales();
+    if (billType === "REPAIR") void loadRepairHistory();
+    if (billType === "THIRD_PARTY") void loadThirdPartyHistory();
+  });
 
   // Filter the returned page defensively; the API also performs server-side partial matching.
   const filteredSales = sales.filter((sale) => {

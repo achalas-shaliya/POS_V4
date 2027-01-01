@@ -25,7 +25,7 @@ import auditRouter from './modules/audit/audit.routes';
 import printRouter from './modules/print/print.routes';
 import { auditMutation } from './shared/middleware/auditMutation';
 import { registerSwagger } from './docs/swagger';
-import { initRepairRealtime, shutdownRepairRealtime } from './shared/realtime/repairRealtime';
+import { initRealtime, shutdownRealtime } from './shared/realtime/realtime';
 
 const app = express();
 
@@ -160,13 +160,13 @@ const server = app.listen(env.PORT, () => {
   console.log(`   └─ Health: http://localhost:${env.PORT}/health\n`);
 });
 
-initRepairRealtime(server, Array.from(allowedOrigins));
+initRealtime(server, Array.from(allowedOrigins));
 
 // Graceful shutdown
 const shutdown = async (signal: string) => {
   console.log(`\n${signal} received — shutting down gracefully…`);
   server.close(async () => {
-    await shutdownRepairRealtime();
+    await shutdownRealtime();
     await prisma.$disconnect();
     console.log('Database disconnected. Bye!');
     process.exit(0);
