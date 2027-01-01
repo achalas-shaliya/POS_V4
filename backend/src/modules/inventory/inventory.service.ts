@@ -329,6 +329,13 @@ export const purchaseStock = async (data: PurchaseStockInput, userId: string) =>
         createdById: userId,
       });
     }
+
+    if (data.defaultSellingPrice !== undefined) {
+      await tx.item.update({
+        where: { id: data.itemId },
+        data: { sellingPrice: data.defaultSellingPrice },
+      });
+    }
   });
 };
 

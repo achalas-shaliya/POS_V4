@@ -95,6 +95,7 @@ export const purchaseStockSchema = z.object({
   newTier: newTierSchema.optional(),
   // Cost price paid for this purchase batch (used to populate/compare tier cost)
   unitCost: z.number().nonnegative().optional(),
+  defaultSellingPrice: z.number().nonnegative().optional(),
 });
 
 // ---------------------------------------------------------------------------

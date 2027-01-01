@@ -8,6 +8,7 @@ import {
   api,
   type ItemRecord,
   type OutletRecord,
+  type PriceTierRecord,
   type TransferRecord,
   type WarehouseRecord,
 } from "@/lib/api";
@@ -38,6 +39,29 @@ type ReceiveDraft = {
   items: ReceiveDraftLine[];
 };
 
+type RecentRestockSummary = {
+  warehouseId: string;
+  items: Array<{ itemId: string; quantity: number }>;
+};
+
+const parseRecentRestockSummary = (raw: string): RecentRestockSummary => {
+  const value: unknown = JSON.parse(raw);
+  if (typeof value !== "object" || value === null) throw new Error("Invalid restock summary.");
+  const record = value as Record<string, unknown>;
+  if (typeof record.warehouseId !== "string" || !Array.isArray(record.items)) {
+    throw new Error("Invalid restock summary.");
+  }
+  const items = record.items.map((entry): RecentRestockSummary["items"][number] => {
+    if (typeof entry !== "object" || entry === null) throw new Error("Invalid restock summary item.");
+    const line = entry as Record<string, unknown>;
+    if (typeof line.itemId !== "string" || !Number.isInteger(line.quantity) || Number(line.quantity) <= 0) {
+      throw new Error("Invalid restock summary item.");
+    }
+    return { itemId: line.itemId, quantity: Number(line.quantity) };
+  });
+  return { warehouseId: record.warehouseId, items };
+};
+
 const STATUS_STYLES: Record<TransferRecord["status"], string> = {
   PENDING: "bg-amber-100 text-amber-700",
   DISPATCHED: "bg-sky-100 text-sky-700",
@@ -60,6 +84,7 @@ const getTransferLineCount = (transfer: TransferRecord) =>
 
 export function TransferScreen() {
   const session = api.getSession();
+  const canCreateTransfer = session?.user?.permissions?.includes("transfers:create") ?? false;
 
   // ── Catalogue data ──────────────────────────────────────────────────────
   const [warehouses, setWarehouses] = useState<WarehouseRecord[]>([]);
@@ -103,7 +128,11 @@ export function TransferScreen() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"create" | "history">("create");
+  const [activeTab, setActiveTab] = useState<"create" | "history">("history");
+  const [recentRestock, setRecentRestock] = useState<RecentRestockSummary | null>(null);
+  const [recentRestockStock, setRecentRestockStock] = useState<Map<string, number>>(new Map());
+  const [recentRestockTiers, setRecentRestockTiers] = useState<Map<string, PriceTierRecord[]>>(new Map());
+  const [recentRestockLoading, setRecentRestockLoading] = useState(false);
   const [receiveDraft, setReceiveDraft] = useState<ReceiveDraft | null>(null);
   const [receiveError, setReceiveError] = useState<string | null>(null);
   const [detailTransfer, setDetailTransfer] = useState<TransferRecord | null>(null);
@@ -130,10 +159,21 @@ export function TransferScreen() {
         setItems(stockItems);
         setTransfers(transferData);
 
-        const firstWarehouse = warehouseData[0]?.id ?? "";
-        const firstOutlet = outletData[0]?.id ?? "";
-        setFromId(firstWarehouse || outletData[1]?.id || "");
-        setToId(firstOutlet || warehouseData[1]?.id || "");
+        const initialFromType: LocationType = warehouseData.length > 0 ? "WAREHOUSE" : "OUTLET";
+        const initialFromId = initialFromType === "WAREHOUSE"
+          ? warehouseData[0]?.id ?? ""
+          : outletData[0]?.id ?? "";
+        const otherType: LocationType = initialFromType === "WAREHOUSE" ? "OUTLET" : "WAREHOUSE";
+        const otherLocations = otherType === "WAREHOUSE" ? warehouseData : outletData;
+        const sameTypeLocations = initialFromType === "WAREHOUSE" ? warehouseData : outletData;
+        const initialToType = otherLocations.length > 0 ? otherType : initialFromType;
+        const initialToId = otherLocations.length > 0
+          ? otherLocations[0].id
+          : sameTypeLocations.find((location) => location.id !== initialFromId)?.id ?? "";
+        setFromType(initialFromType);
+        setFromId(initialFromId);
+        setToType(initialToType);
+        setToId(initialToId);
         setPickerItemId(stockItems[0]?.id ?? "");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load transfer data");
@@ -144,38 +184,89 @@ export function TransferScreen() {
     void load();
   }, [sessionKey]);
 
-  // ── Filtered items for picker ────────────────────────────────────────────
+  useEffect(() => {
+    const shouldOpenTransferCreator = sessionStorage.getItem("pos-open-transfer-create") === "true";
+    if (shouldOpenTransferCreator) {
+      sessionStorage.removeItem("pos-open-transfer-create");
+      if (canCreateTransfer) {
+        setActiveTab("create");
+      } else {
+        setError("You need transfer creation permission to create a transfer request.");
+      }
+    }
+
+    const raw = sessionStorage.getItem("pos-recent-restock");
+    if (!raw) return;
+    try {
+      setRecentRestock(parseRecentRestockSummary(raw));
+    } catch (err) {
+      sessionStorage.removeItem("pos-recent-restock");
+      setError(err instanceof Error ? err.message : "Could not read the recent restock summary.");
+    }
+  }, [canCreateTransfer]);
+
+  useEffect(() => {
+    if (!recentRestock) return;
+    let active = true;
+    setRecentRestockLoading(true);
+    const loadRecentRestockDetails = async () => {
+      try {
+        const [stockResponse, tiersByItem] = await Promise.all([
+          api.getWarehouseStock(recentRestock.warehouseId, { page: 1, limit: 500 }),
+          Promise.all(recentRestock.items.map(async ({ itemId }) => [
+            itemId,
+            await api.listPriceTiers(itemId, true),
+          ] as const)),
+        ]);
+        if (!active) return;
+        const quantityByItem = new Map<string, number>();
+        for (const row of stockResponse.data) quantityByItem.set(row.item.id, row.quantity);
+        setRecentRestockStock(quantityByItem);
+        setRecentRestockTiers(new Map(tiersByItem));
+      } catch (err) {
+        if (active) setError(err instanceof Error ? err.message : "Failed to load purchased stock details");
+      } finally {
+        if (active) setRecentRestockLoading(false);
+      }
+    };
+    void loadRecentRestockDetails();
+    return () => { active = false; };
+  }, [recentRestock]);
+
+  useEffect(() => {
+    if (!recentRestock || !warehouses.some((warehouse) => warehouse.id === recentRestock.warehouseId)) return;
+    setFromType("WAREHOUSE");
+    setFromId(recentRestock.warehouseId);
+    if (canCreateTransfer) setActiveTab("create");
+  }, [recentRestock, warehouses, canCreateTransfer]);
+
   const filteredItems = useMemo(
-    () =>
-      itemSearch.trim()
-        ? items.filter(
-            (i) =>
-              i.name.toLowerCase().includes(itemSearch.toLowerCase()) ||
-              i.sku.toLowerCase().includes(itemSearch.toLowerCase()) ||
-              i.barcode?.toLowerCase().includes(itemSearch.toLowerCase()),
+    () => {
+      const query = itemSearch.trim().toLowerCase();
+      return query
+        ? items.filter((item) =>
+            item.name.toLowerCase().includes(query) ||
+            item.sku.toLowerCase().includes(query) ||
+            item.barcode?.toLowerCase().includes(query),
           )
-        : items,
+        : items;
+    },
     [items, itemSearch],
   );
-
-  const selectedPickerItem = items.find((i) => i.id === pickerItemId);
-
-  // How many units of the selected item are already in the basket
+  const selectedPickerItem = items.find((item) => item.id === pickerItemId);
   const alreadyInBasket = selectedPickerItem
-    ? (basket.find((l) => l.itemId === selectedPickerItem.id)?.quantity ?? 0)
+    ? basket.find((line) => line.itemId === selectedPickerItem.id)?.quantity ?? 0
     : 0;
-  // How many additional units can still be added
   const availableForSelectedItem = selectedPickerItem
     ? Math.max(0, (sourceStock.get(selectedPickerItem.id) ?? 0) - alreadyInBasket)
     : 0;
-  const pickerQtyNum = Math.floor(Number(pickerQty));
+  const pickerQtyNum = Number(pickerQty);
   const pickerQtyExceedsStock =
     !!selectedPickerItem && !!fromId && !sourceStockLoading && pickerQtyNum > availableForSelectedItem;
 
-  // Close item dropdown when clicking outside
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (itemComboRef.current && !itemComboRef.current.contains(e.target as Node)) {
+    const handler = (event: MouseEvent) => {
+      if (itemComboRef.current && !itemComboRef.current.contains(event.target as Node)) {
         setItemDropdownOpen(false);
       }
     };
@@ -183,7 +274,6 @@ export function TransferScreen() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  // ── Fetch source location stock whenever fromType/fromId changes ──────────
   useEffect(() => {
     if (!fromId) {
       setSourceStock(new Map());
@@ -194,16 +284,16 @@ export function TransferScreen() {
     let active = true;
     setSourceStock(new Map());
     setSourceStockLoading(true);
-    const fetch = async () => {
+    const loadSourceStock = async () => {
       try {
         const response = fromType === "WAREHOUSE"
           ? await api.getWarehouseStock(fromId, { page: 1, limit: 500 })
           : await api.getOutletStock(fromId, { page: 1, limit: 500 });
-        const map = new Map<string, number>();
+        const stock = new Map<string, number>();
         for (const row of response.data) {
-          map.set(row.item.id, (map.get(row.item.id) ?? 0) + row.quantity);
+          stock.set(row.item.id, (stock.get(row.item.id) ?? 0) + row.quantity);
         }
-        if (active) setSourceStock(map);
+        if (active) setSourceStock(stock);
       } catch (err) {
         if (active) {
           setSourceStock(new Map());
@@ -213,15 +303,13 @@ export function TransferScreen() {
         if (active) setSourceStockLoading(false);
       }
     };
-    void fetch();
+    void loadSourceStock();
     return () => { active = false; };
   }, [fromType, fromId]);
 
-  // ── Add item to basket ───────────────────────────────────────────────────
   const addToBasket = () => {
-    const qty = Math.floor(Number(pickerQty));
-    if (!selectedPickerItem || sourceStockLoading || qty <= 0) return;
-
+    const quantity = Number(pickerQty);
+    if (!selectedPickerItem || sourceStockLoading || !Number.isInteger(quantity) || quantity <= 0) return;
     if (pickerQtyExceedsStock) {
       setError(
         availableForSelectedItem === 0
@@ -231,43 +319,46 @@ export function TransferScreen() {
       return;
     }
 
-    setBasket((prev) => {
-      const existing = prev.find((l) => l.itemId === selectedPickerItem.id);
+    setError(null);
+    setBasket((current) => {
+      const existing = current.find((line) => line.itemId === selectedPickerItem.id);
       if (existing) {
-        return prev.map((l) =>
-          l.itemId === selectedPickerItem.id ? { ...l, quantity: l.quantity + qty } : l,
+        return current.map((line) =>
+          line.itemId === selectedPickerItem.id ? { ...line, quantity: line.quantity + quantity } : line,
         );
       }
-      return [
-        ...prev,
-        {
-          itemId: selectedPickerItem.id,
-          sku: selectedPickerItem.sku,
-          name: selectedPickerItem.name,
-          quantity: qty,
-        },
-      ];
+      return [...current, {
+        itemId: selectedPickerItem.id,
+        sku: selectedPickerItem.sku,
+        name: selectedPickerItem.name,
+        quantity,
+      }];
     });
     setPickerQty("1");
   };
 
   const removeFromBasket = (itemId: string) => {
-    setBasket((prev) => prev.filter((l) => l.itemId !== itemId));
+    setBasket((current) => current.filter((line) => line.itemId !== itemId));
   };
 
-  const updateBasketQty = (itemId: string, qty: number) => {
-    const intQty = Math.floor(qty);
-    if (intQty <= 0) {
+  const updateBasketQty = (itemId: string, quantity: number) => {
+    const wholeQuantity = Math.floor(quantity);
+    if (wholeQuantity <= 0) {
       removeFromBasket(itemId);
       return;
     }
     const available = sourceStock.get(itemId);
-    const clamped = available !== undefined ? Math.min(intQty, available) : intQty;
-    setBasket((prev) => prev.map((l) => (l.itemId === itemId ? { ...l, quantity: clamped } : l)));
+    const safeQuantity = available === undefined ? wholeQuantity : Math.min(wholeQuantity, available);
+    setBasket((current) => current.map((line) =>
+      line.itemId === itemId ? { ...line, quantity: safeQuantity } : line,
+    ));
   };
 
-  // ── Submit bulk transfer ─────────────────────────────────────────────────
   const submitTransfer = async () => {
+    if (!canCreateTransfer) {
+      setError("You need transfer creation permission to create a transfer request.");
+      return;
+    }
     if (basket.length === 0) {
       setError("Add at least one item to the basket.");
       return;
@@ -280,6 +371,15 @@ export function TransferScreen() {
       setError("Source and destination must be different.");
       return;
     }
+    if (sourceStockLoading) {
+      setError("Wait for source stock to finish loading before creating the request.");
+      return;
+    }
+    const unavailableLine = basket.find((line) => line.quantity > (sourceStock.get(line.itemId) ?? 0));
+    if (unavailableLine) {
+      setError(`There is not enough stock at the source for ${unavailableLine.name}.`);
+      return;
+    }
 
     setError(null);
     setMessage(null);
@@ -290,7 +390,7 @@ export function TransferScreen() {
         fromId,
         toType,
         toId,
-        items: basket.map((l) => ({ itemId: l.itemId, quantity: l.quantity })),
+        items: basket.map((line) => ({ itemId: line.itemId, quantity: line.quantity })),
         note: note.trim() || undefined,
       });
       setBasket([]);
@@ -425,16 +525,17 @@ export function TransferScreen() {
     }
   };
 
-  // ── Location options ─────────────────────────────────────────────────────
-  const fromOptions = fromType === "WAREHOUSE" ? warehouses : outlets;
-  const toOptions = toType === "WAREHOUSE" ? warehouses : outlets;
-
   // ── Pending transfers need action ────────────────────────────────────────
   const pendingTransfers = transfers.filter((t) => t.status === "PENDING");
   const dispatchedTransfers = transfers.filter((t) => t.status === "DISPATCHED");
   const recentDone = transfers
     .filter((t) => t.status === "RECEIVED" || t.status === "CANCELLED")
     .slice(0, 10);
+  const recentRestockWarehouse = recentRestock
+    ? warehouses.find((warehouse) => warehouse.id === recentRestock.warehouseId)
+    : undefined;
+  const fromOptions = fromType === "WAREHOUSE" ? warehouses : outlets;
+  const toOptions = toType === "WAREHOUSE" ? warehouses : outlets;
 
   if (!session) {
     return (
@@ -446,10 +547,16 @@ export function TransferScreen() {
   }
 
   return (
-    <div className="space-y-5 xl:h-[calc(100vh-6rem)] xl:flex xl:flex-col">
+    <div className="space-y-5">
 
-      {/* Stats + tabs */}
+      {/* Page heading and transfer counts */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold">Stock transfers</h1>
+          <p className="mt-1 text-sm text-muted">
+            Create transfer requests, review them before dispatch, and track stock in transit.
+          </p>
+        </div>
         <div className="flex gap-3">
           <div className="rounded-[20px] border border-line bg-white px-4 py-3">
             <p className="text-xs text-muted">Pending</p>
@@ -460,326 +567,347 @@ export function TransferScreen() {
             <p className="mt-0.5 text-2xl font-bold">{dispatchedTransfers.length}</p>
           </div>
         </div>
+      </div>
 
-        <div className="flex rounded-2xl border border-line bg-surface p-1 gap-1">
+      <div className="flex w-fit gap-1 rounded-xl border border-line bg-surface p-1">
+        {canCreateTransfer && (
           <button
             type="button"
             onClick={() => setActiveTab("create")}
-            className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "create" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+              activeTab === "create" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+            }`}
           >
-            <span className="inline-flex items-center gap-2"><Plus className="h-4 w-4" aria-hidden="true" />Create transfer</span>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Create transfer
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("history")}
-            className={`rounded-xl px-5 py-2 text-sm font-semibold transition ${activeTab === "history" ? "bg-white shadow-sm text-ink" : "text-muted hover:text-ink"}`}
-          >
-            <span className="inline-flex items-center gap-2"><History className="h-4 w-4" aria-hidden="true" />History</span> {transfers.length > 0 && <span className="ml-1 rounded-full bg-brand/10 px-1.5 py-0.5 text-xs text-brand">{transfers.length}</span>}
-          </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setActiveTab("history")}
+          className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition ${
+            activeTab === "history" ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"
+          }`}
+        >
+          <History className="h-4 w-4" aria-hidden="true" />
+          Transfers
+        </button>
       </div>
 
-      {loading && <div className="max-w-56 xl:shrink-0"><LoadingSkeleton variant="text" rows={1} /></div>}
-      {error && <p className="text-sm font-medium text-rose-600 xl:shrink-0">{error}</p>}
-      {message && <p className="text-sm font-medium text-emerald-700 xl:shrink-0">{message}</p>}
+      {loading && <div className="max-w-56"><LoadingSkeleton variant="text" rows={1} /></div>}
+      {error && <p className="text-sm font-medium text-rose-600">{error}</p>}
+      {message && <p className="text-sm font-medium text-emerald-700">{message}</p>}
 
-      {/* Tab: Create transfer */}
-      {activeTab === "create" && (
-        <div className="xl:flex-1 xl:min-h-0 xl:flex xl:flex-col">
-          <div className="grid gap-5 xl:grid-cols-[1fr_480px] xl:flex-1 xl:min-h-0">
-            {/* ── Left: locations + item picker ── */}
-            <div className="rounded-[28px] border border-line bg-white p-6 space-y-6 xl:overflow-y-auto">
-              <div>
-                <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Transfer route</p>
-                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><MapPin className="h-5 w-5 text-brand" aria-hidden="true" />Set source &amp; destination</h3>
-              </div>
+      {recentRestock && (
+        <section className="rounded-[24px] border border-emerald-200 bg-emerald-50/60 p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.16em] text-emerald-800">Purchase received</p>
+              <h2 className="mt-1 text-lg font-bold text-ink">
+                New stock at {recentRestockWarehouse?.name ?? "selected warehouse"}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                sessionStorage.removeItem("pos-recent-restock");
+                setRecentRestock(null);
+                setRecentRestockStock(new Map());
+                setRecentRestockTiers(new Map());
+              }}
+              className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+          {recentRestockLoading ? (
+            <div className="mt-4"><LoadingSkeleton variant="list" rows={2} /></div>
+          ) : (
+            <div className="mt-4 grid gap-3 lg:grid-cols-2">
+              {recentRestock.items.map((line) => {
+                const item = items.find((entry) => entry.id === line.itemId);
+                const availableTiers = (recentRestockTiers.get(line.itemId) ?? [])
+                  .filter((tier) => tier.isActive && tier.quantity > 0);
+                return (
+                  <article key={line.itemId} className="rounded-2xl border border-emerald-100 bg-white p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-semibold">{item?.name ?? "Purchased item"}</h3>
+                        <p className="mt-0.5 font-mono text-xs text-muted">{item?.sku ?? line.itemId}</p>
+                      </div>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">
+                        +{line.quantity} purchased
+                      </span>
+                    </div>
+                    <div className="mt-3 grid gap-1 text-xs text-muted sm:grid-cols-2">
+                      <p>Current warehouse quantity: <strong className="text-ink">{recentRestockStock.get(line.itemId) ?? 0}</strong></p>
+                      <p>Current cost price: <strong className="text-ink">Rs.{Number(item?.costPrice ?? 0).toFixed(2)}</strong></p>
+                      <p>Default item price (shared): <strong className="text-ink">Rs.{Number(item?.sellingPrice ?? 0).toFixed(2)}</strong></p>
+                    </div>
+                    <div className="mt-3 border-t border-line pt-3">
+                      <p className="text-xs font-semibold text-muted">Available price tiers</p>
+                      {availableTiers.length === 0 ? (
+                        <p className="mt-1 text-xs text-muted">No stocked active tiers.</p>
+                      ) : (
+                        <ul className="mt-1 space-y-1">
+                          {availableTiers.map((tier) => (
+                            <li key={tier.id} className="flex flex-wrap justify-between gap-x-3 text-xs">
+                              <span>{tier.label} · {tier.quantity} available</span>
+                              <span>Cost Rs.{Number(tier.costPrice).toFixed(2)} · Sell Rs.{Number(tier.sellingPrice).toFixed(2)}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                {/* From */}
-                <div className="space-y-2">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />From</label>
-                  <select
-                    value={fromType}
-                    onChange={(e) => {
-                      setFromType(e.target.value as LocationType);
-                      setFromId("");
-                    }}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                  >
-                    <option value="WAREHOUSE">Warehouse</option>
-                    <option value="OUTLET">Outlet</option>
-                  </select>
-                  <select
-                    value={fromId}
-                    onChange={(e) => setFromId(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                  >
-                    <option value="">— select —</option>
-                    {fromOptions.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+      {activeTab === "create" && canCreateTransfer && (
+        <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_480px]">
+          <section className="space-y-6 rounded-[28px] border border-line bg-white p-6">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Transfer route</p>
+              <h2 className="mt-1 flex items-center gap-2 text-xl font-bold">
+                <MapPin className="h-5 w-5 text-brand" aria-hidden="true" />
+                Set source and destination
+              </h2>
+            </div>
 
-                {/* To */}
-                <div className="space-y-2">
-                  <label className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted"><MapPin className="h-3.5 w-3.5" aria-hidden="true" />To</label>
-                  <select
-                    value={toType}
-                    onChange={(e) => {
-                      setToType(e.target.value as LocationType);
-                      setToId("");
-                    }}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                  >
-                    <option value="OUTLET">Outlet</option>
-                    <option value="WAREHOUSE">Warehouse</option>
-                  </select>
-                  <select
-                    value={toId}
-                    onChange={(e) => setToId(e.target.value)}
-                    className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none"
-                  >
-                    <option value="">— select —</option>
-                    {toOptions.map((loc) => (
-                      <option key={loc.id} value={loc.id}>
-                        {loc.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="space-y-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                From
+                <select
+                  value={fromType}
+                  onChange={(event) => {
+                    setFromType(event.target.value as LocationType);
+                    setFromId("");
+                    setBasket([]);
+                  }}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-normal normal-case text-ink outline-none"
+                >
+                  <option value="WAREHOUSE">Warehouse</option>
+                  <option value="OUTLET">Outlet</option>
+                </select>
+                <select
+                  aria-label="Source location"
+                  value={fromId}
+                  onChange={(event) => {
+                    setFromId(event.target.value);
+                    setBasket([]);
+                  }}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-normal normal-case text-ink outline-none"
+                >
+                  <option value="">Select a location</option>
+                  {fromOptions.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+                </select>
+              </label>
 
-              {/* Item picker */}
-              <div>
-                <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Add items</p>
-                <h3 className="mt-1 flex items-center gap-2 text-lg font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Pick items for this transfer</h3>
+              <label className="space-y-2 text-xs font-semibold uppercase tracking-wide text-muted">
+                To
+                <select
+                  value={toType}
+                  onChange={(event) => {
+                    setToType(event.target.value as LocationType);
+                    setToId("");
+                  }}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-normal normal-case text-ink outline-none"
+                >
+                  <option value="OUTLET">Outlet</option>
+                  <option value="WAREHOUSE">Warehouse</option>
+                </select>
+                <select
+                  aria-label="Destination location"
+                  value={toId}
+                  onChange={(event) => setToId(event.target.value)}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-normal normal-case text-ink outline-none"
+                >
+                  <option value="">Select a location</option>
+                  {toOptions.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
+                </select>
+              </label>
+            </div>
 
-                <div className="mt-4 grid grid-cols-[minmax(0,1fr)_6rem_auto] items-start gap-2">
-                  <div ref={itemComboRef} className="relative flex-1">
-                    <span className="mb-1 block text-sm font-medium">Item</span>
-                    <div className="relative">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Add items</p>
+              <h3 className="mt-1 flex items-center gap-2 text-lg font-bold">
+                <Package className="h-5 w-5 text-brand" aria-hidden="true" />
+                Pick items for this transfer
+              </h3>
+              <div className="mt-4 grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-start gap-2">
+                <div ref={itemComboRef} className="relative min-w-0">
+                  <label htmlFor="transfer-item-search" className="mb-1 block text-sm font-medium">Item</label>
+                  <div className="relative">
                     <input
                       ref={itemSearchRef}
+                      id="transfer-item-search"
                       type="text"
-                      className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
-                      placeholder="Search by name, SKU, or barcode…"
+                      placeholder="Search name, SKU, or barcode"
                       value={itemDropdownOpen ? itemSearch : (selectedPickerItem?.name ?? "")}
                       onFocus={() => { setItemSearch(""); setItemDropdownOpen(true); }}
-                      onChange={(e) => { setItemSearch(e.target.value); setItemDropdownOpen(true); }}
+                      onChange={(event) => { setItemSearch(event.target.value); setItemDropdownOpen(true); }}
+                      className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
                     />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
                       <BarcodeIconButton onClick={() => setCameraScannerOpen(true)} label="Scan transfer item barcode" />
                     </div>
-                    </div>
-                    {selectedPickerItem && !itemDropdownOpen && (() => {
-                      if (sourceStockLoading) {
-                        return (
-                          <div className="mt-1 max-w-48"><LoadingSkeleton variant="text" rows={1} /></div>
-                        );
-                      }
-                      const avail = sourceStock.get(selectedPickerItem.id) ?? 0;
-                      return (
-                        <p className={`mt-1 text-xs font-medium ${avail === 0 ? "text-rose-500" : avail <= 5 ? "text-amber-500" : "text-emerald-600"}`}>
-                          {fromId ? `Available at source: ${avail} unit${avail !== 1 ? "s" : ""}` : "Select a source location first"}
-                        </p>
-                      );
-                    })()}
-                    {itemDropdownOpen && filteredItems.length > 0 && (
-                      <ul className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-line bg-white shadow-lg">
-                        {filteredItems.map((item) => {
-                          const avail = sourceStock.get(item.id) ?? 0;
-                          return (
-                            <li
-                              key={item.id}
-                              className="cursor-pointer px-3 py-2 text-sm hover:bg-accent hover:text-white"
-                              onMouseDown={() => {
-                                setPickerItemId(item.id);
-                                setItemSearch("");
-                                setItemDropdownOpen(false);
-                              }}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div>
-                                  <span className="font-medium">{item.name}</span>
-                                  <span className="ml-2 opacity-60">{item.sku}</span>
-                                </div>
-                                {fromId && (
-                                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${
-                                    avail === 0 ? "bg-rose-100 text-rose-700" : avail <= 5 ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
-                                  }`}>
-                                    {avail}
-                                  </span>
-                                )}
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                    {itemDropdownOpen && !loading && filteredItems.length === 0 && (
-                      <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">No items found</div>
-                    )}
-                    {itemDropdownOpen && loading && (
-                      <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">
-                        <LoadingSkeleton variant="list" rows={3} />
-                      </div>
-                    )}
                   </div>
-                  <div>
-                    <span className="mb-1 block text-sm font-medium">Qty</span>
+                  {selectedPickerItem && !itemDropdownOpen && (
+                    <p className={`mt-1 text-xs font-medium ${
+                      sourceStockLoading ? "text-muted" :
+                        (sourceStock.get(selectedPickerItem.id) ?? 0) === 0 ? "text-rose-500" : "text-emerald-600"
+                    }`}>
+                      {sourceStockLoading
+                        ? "Loading available stock…"
+                        : fromId
+                          ? `Available at source: ${sourceStock.get(selectedPickerItem.id) ?? 0}`
+                          : "Select a source location first"}
+                    </p>
+                  )}
+                  {itemDropdownOpen && filteredItems.length > 0 && (
+                    <ul className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-line bg-white shadow-lg">
+                      {filteredItems.map((item) => {
+                        const available = sourceStock.get(item.id) ?? 0;
+                        return (
+                          <li
+                            key={item.id}
+                            onMouseDown={() => {
+                              setPickerItemId(item.id);
+                              setItemSearch("");
+                              setItemDropdownOpen(false);
+                            }}
+                            className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-accent hover:text-white"
+                          >
+                            <span className="min-w-0 truncate">
+                              <span className="font-medium">{item.name}</span>
+                              <span className="ml-2 text-xs opacity-70">{item.sku}</span>
+                            </span>
+                            {fromId && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs">{available}</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {itemDropdownOpen && !loading && filteredItems.length === 0 && (
+                    <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">
+                      No items found
+                    </div>
+                  )}
+                </div>
+                <label className="block text-sm font-medium">
+                  Qty
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={pickerQty}
+                    onChange={(event) => setPickerQty(event.target.value)}
+                    className={`mt-1 w-full rounded-xl border bg-surface px-3 py-2.5 text-sm outline-none ${
+                      pickerQtyExceedsStock ? "border-rose-400" : "border-line"
+                    }`}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={addToBasket}
+                  disabled={!selectedPickerItem || sourceStockLoading || !fromId || !Number.isInteger(pickerQtyNum) || pickerQtyNum <= 0 || pickerQtyExceedsStock}
+                  className="mt-6 h-[42px] rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+              {pickerQtyExceedsStock && (
+                <p className="mt-1 text-xs font-medium text-rose-600">
+                  Maximum available to add: {availableForSelectedItem}
+                </p>
+              )}
+            </div>
+
+            <label className="block text-xs font-semibold uppercase tracking-wide text-muted">
+              Note (optional)
+              <textarea
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+                placeholder="Reason or remarks for this transfer"
+                maxLength={500}
+                rows={2}
+                className="mt-1 w-full resize-none rounded-xl border border-line bg-surface px-3 py-2.5 text-sm font-normal normal-case text-ink outline-none"
+              />
+            </label>
+          </section>
+
+          <section className="flex min-h-72 flex-col rounded-[28px] border border-line bg-white p-6">
+            <div>
+              <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Transfer basket</p>
+              <h3 className="mt-1 flex items-center gap-2 text-xl font-bold">
+                <Package className="h-5 w-5 text-brand" aria-hidden="true" />
+                Items to transfer
+              </h3>
+            </div>
+            {basket.length === 0 ? (
+              <div className="mt-5 flex flex-1 items-center justify-center rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
+                <p className="text-sm text-muted">Search and add items to build this request.</p>
+              </div>
+            ) : (
+              <div className="mt-4 flex-1 space-y-2 overflow-y-auto">
+                {basket.map((line) => (
+                  <div key={line.itemId} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-3 py-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-ink">{line.name}</p>
+                      <p className="font-mono text-xs text-muted">{line.sku}</p>
+                    </div>
                     <input
                       type="number"
                       min="1"
-                      value={pickerQty}
-                      onChange={(e) => setPickerQty(e.target.value)}
-                      className={`w-full rounded-xl border px-3 py-2.5 text-sm outline-none bg-surface ${
-                        pickerQtyExceedsStock ? "border-rose-400" : "border-line"
-                      }`}
-                      placeholder="Qty"
+                      max={sourceStock.get(line.itemId)}
+                      value={line.quantity}
+                      aria-label={`Quantity for ${line.name}`}
+                      onChange={(event) => updateBasketQty(line.itemId, Number(event.target.value) || 0)}
+                      className="w-16 rounded-xl border border-line bg-white px-2 py-1.5 text-center text-sm outline-none"
                     />
-                    {pickerQtyExceedsStock && !sourceStockLoading && (
-                      <p className="mt-1 text-xs font-medium text-rose-500">
-                        Max {availableForSelectedItem} unit{availableForSelectedItem !== 1 ? "s" : ""}
-                      </p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={addToBasket}
-                    disabled={!selectedPickerItem || sourceStockLoading || Number(pickerQty) <= 0 || pickerQtyExceedsStock}
-                    className="mt-6 h-[42px] rounded-xl bg-brand px-4 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Add
-                  </button>
-                </div>
-              </div>
-
-              {/* Note */}
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wide text-muted mb-1">
-                  Note (optional)
-                </label>
-                <textarea
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Reason or remarks for this transfer…"
-                  maxLength={500}
-                  rows={2}
-                  className="w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none resize-none"
-                />
-              </div>
-            </div>
-
-            {/* ── Right: basket ── */}
-            <div className="rounded-[28px] border border-line bg-white p-6 flex flex-col xl:min-h-0">
-              <div className="shrink-0">
-                <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">Transfer basket</p>
-                <h3 className="mt-1 flex items-center gap-2 text-xl font-bold"><Package className="h-5 w-5 text-brand" aria-hidden="true" />Items to transfer</h3>
-              </div>
-
-              {basket.length === 0 ? (
-                <div className="mt-6 flex flex-1 items-center justify-center rounded-2xl border border-dashed border-line bg-surface p-8 text-center">
-                  <div>
-                    <p className="text-sm font-medium text-ink">Basket is empty</p>
-                    <p className="mt-1 text-xs text-muted">Search and add items on the left.</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-4 flex-1 min-h-0 space-y-2 overflow-y-auto">
-                  {basket.map((line) => (
-                    <div
-                      key={line.itemId}
-                      className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+                    <button
+                      type="button"
+                      onClick={() => removeFromBasket(line.itemId)}
+                      aria-label={`Remove ${line.name}`}
+                      className="rounded-lg p-1.5 text-muted transition hover:bg-rose-50 hover:text-rose-600"
                     >
-                      <div className="flex-1 min-w-0">
-                        <p className="truncate text-sm font-semibold text-ink">{line.name}</p>
-                        <p className="font-mono text-xs uppercase tracking-[0.12em] text-muted">
-                          {line.sku}
-                        </p>
-                      </div>
-                      <input
-                        type="number"
-                        min="1"
-                        value={line.quantity}
-                        onChange={(e) => updateBasketQty(line.itemId, parseInt(e.target.value, 10) || 0)}
-                        className="w-16 rounded-xl border border-line bg-white px-2 py-1.5 text-center text-sm outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeFromBasket(line.itemId)}
-                        className="rounded-lg p-1.5 text-muted transition hover:bg-rose-50 hover:text-rose-600"
-                        aria-label="Remove"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {basket.length > 0 && (
-                <div className="mt-4 shrink-0 rounded-2xl border border-line bg-surface p-4 text-sm">
-                  <div className="flex justify-between text-muted">
-                    <span>Lines</span>
-                    <span className="font-semibold text-ink">{basket.length}</span>
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </div>
-                  <div className="mt-1 flex justify-between text-muted">
-                    <span>Total units</span>
-                    <span className="font-semibold text-ink">
-                      {basket.reduce((s, l) => s + l.quantity, 0)}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex justify-between text-muted">
-                    <span>From</span>
-                    <span className="font-semibold text-ink text-right max-w-[60%] truncate">
-                      {fromId ? getLocationName(fromType, fromId, outlets, warehouses) : "—"}
-                    </span>
-                  </div>
-                  <div className="mt-1 flex justify-between text-muted">
-                    <span>To</span>
-                    <span className="font-semibold text-ink text-right max-w-[60%] truncate">
-                      {toId ? getLocationName(toType, toId, outlets, warehouses) : "—"}
-                    </span>
-                  </div>
-                </div>
-              )}
-
+                ))}
+              </div>
+            )}
+            <div className="mt-4 flex items-center justify-between border-t border-line pt-4 text-sm">
+              <span className="text-muted">{basket.length} line{basket.length !== 1 ? "s" : ""} · {basket.reduce((sum, line) => sum + line.quantity, 0)} units</span>
               <button
                 type="button"
-                onClick={submitTransfer}
-                disabled={submitting || basket.length === 0 || !fromId || !toId}
-                className="mt-4 shrink-0 w-full rounded-2xl bg-brand py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => void submitTransfer()}
+                disabled={submitting || loading || sourceStockLoading || basket.length === 0 || !fromId || !toId || (fromType === toType && fromId === toId)}
+                className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <span className="inline-flex items-center justify-center gap-2">
-                  {submitting ? null : <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />}
-                  {submitting
-                  ? "Creating transfer…"
-                  : basket.length === 0
-                    ? "Add items to transfer"
-                    : `Create transfer · ${basket.length} line${basket.length !== 1 ? "s" : ""}`}
-                </span>
+                {submitting ? "Creating…" : `Create request${basket.length ? ` · ${basket.length}` : ""}`}
               </button>
             </div>
-          </div>
+          </section>
         </div>
       )}
 
-      {/* Tab: History */}
-      {activeTab === "history" && (
-        <div className="xl:flex-1 xl:flex xl:flex-col xl:min-h-0 space-y-5">
+      {/* Pending, in-transit, and completed transfers */}
+      {activeTab === "history" && <div className="space-y-5">
 
           {/* Pending */}
-          <div className="rounded-[28px] border border-line bg-white p-6 xl:flex xl:flex-col xl:min-h-0">
+          <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">Awaiting dispatch</p>
             <h3 className="mt-1 text-xl font-bold xl:shrink-0">Pending transfers</h3>
             {pendingTransfers.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No pending transfers.</p>
             ) : (
-              <div className="mt-4 xl:flex-1 xl:min-h-0 overflow-hidden rounded-[20px] border border-line">
-                <div className="overflow-x-auto xl:h-full xl:overflow-y-auto">
+              <div className="mt-4 rounded-[20px] border border-line">
+                <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-line text-sm">
                     <thead className="bg-surface text-left text-muted">
                       <tr>
@@ -824,6 +952,14 @@ export function TransferScreen() {
                             <div className="flex gap-2 flex-wrap">
                               <button
                                 type="button"
+                                onClick={() => viewTransferDetails(t)}
+                                disabled={actionLoading === t.id}
+                                className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink transition hover:border-brand hover:text-brand disabled:opacity-50"
+                              >
+                                {actionLoading === t.id ? <LoadingSpinner label="Loading…" size="sm" /> : "Review"}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => dispatch(t)}
                                 disabled={actionLoading === t.id}
                                 className="rounded-lg bg-sky-100 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-200 disabled:opacity-50"
@@ -850,14 +986,14 @@ export function TransferScreen() {
           </div>
 
           {/* In transit */}
-          <div className="rounded-[28px] border border-line bg-white p-6 xl:flex xl:flex-col xl:min-h-0">
+          <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">In transit</p>
             <h3 className="mt-1 text-xl font-bold xl:shrink-0">Dispatched — awaiting receipt</h3>
             {dispatchedTransfers.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No transfers in transit.</p>
             ) : (
-              <div className="mt-4 xl:flex-1 xl:min-h-0 overflow-hidden rounded-[20px] border border-line">
-                <div className="overflow-x-auto xl:h-full xl:overflow-y-auto">
+              <div className="mt-4 rounded-[20px] border border-line">
+                <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-line text-sm">
                     <thead className="bg-surface text-left text-muted">
                       <tr>
@@ -910,14 +1046,14 @@ export function TransferScreen() {
           </div>
 
           {/* Completed / Cancelled */}
-          <div className="rounded-[28px] border border-line bg-white p-6 xl:flex xl:flex-col xl:min-h-0">
+          <div className="rounded-[28px] border border-line bg-white p-6">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted xl:shrink-0">History</p>
             <h3 className="mt-1 text-xl font-bold xl:shrink-0">Completed &amp; cancelled</h3>
             {recentDone.length === 0 ? (
               <p className="mt-4 rounded-xl border border-dashed border-line bg-surface p-4 text-sm text-muted">No completed transfers yet.</p>
             ) : (
-              <div className="mt-4 xl:flex-1 xl:min-h-0 overflow-hidden rounded-[20px] border border-line">
-                <div className="overflow-x-auto xl:h-full xl:overflow-y-auto">
+              <div className="mt-4 rounded-[20px] border border-line">
+                <div className="overflow-x-auto">
                   <table className="min-w-full divide-y divide-line text-sm">
                     <thead className="bg-surface text-left text-muted">
                       <tr>
@@ -964,8 +1100,7 @@ export function TransferScreen() {
               </div>
             )}
           </div>
-        </div>
-      )}
+        </div>}
 
       {receiveDraft && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
@@ -1051,10 +1186,15 @@ export function TransferScreen() {
             <div className="flex items-start justify-between gap-4">
               <div>
                 <p className="font-mono text-xs uppercase tracking-wide text-muted">{detailTransfer.transferNo}</p>
-                <h2 id="transfer-details-title" className="mt-1 text-lg font-bold">Transferred items</h2>
+                <h2 id="transfer-details-title" className="mt-1 text-lg font-bold">
+                  {detailTransfer.status === "PENDING" ? "Review items before dispatch" : "Transferred items"}
+                </h2>
                 <p className="mt-1 text-sm text-muted">
                   {getLocationName(detailTransfer.fromType, detailTransfer.fromId, outlets, warehouses)} → {getLocationName(detailTransfer.toType, detailTransfer.toId, outlets, warehouses)}
                 </p>
+                {detailTransfer.status === "PENDING" && (
+                  <p className="mt-1 text-xs text-muted">Check the items and quantities before dispatching.</p>
+                )}
               </div>
               <button
                 type="button"
@@ -1066,31 +1206,47 @@ export function TransferScreen() {
             </div>
 
             <div className="mt-4 max-h-[55vh] overflow-y-auto border-y border-line">
-              <div className="grid grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.25rem] gap-2 border-b border-line py-2 text-right text-xs font-semibold uppercase text-muted">
+              <div className={`grid ${detailTransfer.status === "PENDING" ? "grid-cols-[minmax(0,1fr)_5rem]" : "grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.25rem]"} gap-2 border-b border-line py-2 text-right text-xs font-semibold uppercase text-muted`}>
                 <span className="text-left">Item</span>
-                <span>Sent</span>
-                <span>Received</span>
-                <span>Short</span>
+                {detailTransfer.status === "PENDING" ? (
+                  <span>Quantity</span>
+                ) : (
+                  <>
+                    <span>Sent</span>
+                    <span>Received</span>
+                    <span>Short</span>
+                  </>
+                )}
               </div>
-              {detailTransfer.items?.map((item) => {
-                const receivedQty = item.receivedQty ?? 0;
-                return (
-                  <div key={item.id} className="grid grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.25rem] items-center gap-2 border-b border-line py-3 text-right text-sm last:border-b-0">
-                    <div className="min-w-0 text-left">
-                      <p className="truncate font-medium text-ink">{item.item?.name ?? item.itemId}</p>
-                      <p className="mt-0.5 truncate text-xs text-muted">{item.item?.sku ?? item.itemId}</p>
+              {detailTransfer.items && detailTransfer.items.length > 0 ? (
+                detailTransfer.items.map((item) => {
+                  const receivedQty = item.receivedQty ?? 0;
+                  return (
+                    <div key={item.id} className={`grid ${detailTransfer.status === "PENDING" ? "grid-cols-[minmax(0,1fr)_5rem]" : "grid-cols-[minmax(0,1fr)_4.25rem_4.25rem_4.25rem]"} items-center gap-2 border-b border-line py-3 text-right text-sm last:border-b-0`}>
+                      <div className="min-w-0 text-left">
+                        <p className="truncate font-medium text-ink">{item.item?.name ?? item.itemId}</p>
+                        <p className="mt-0.5 truncate text-xs text-muted">{item.item?.sku ?? item.itemId}</p>
+                      </div>
+                      <span>{item.quantity}</span>
+                      {detailTransfer.status !== "PENDING" && (
+                        <>
+                          <span>{receivedQty}</span>
+                          <span className={receivedQty < item.quantity ? "font-semibold text-amber-700" : "text-muted"}>
+                            {Math.max(0, item.quantity - receivedQty)}
+                          </span>
+                        </>
+                      )}
                     </div>
-                    <span>{item.quantity}</span>
-                    <span>{receivedQty}</span>
-                    <span className={receivedQty < item.quantity ? "font-semibold text-amber-700" : "text-muted"}>
-                      {Math.max(0, item.quantity - receivedQty)}
-                    </span>
-                  </div>
-                );
-              })}
+                  );
+                })
+              ) : (
+                <p className="py-4 text-center text-sm text-muted">No items are available for this transfer.</p>
+              )}
             </div>
 
-            <p className="mt-3 text-xs text-muted">Short = sent quantity minus received quantity.</p>
+            {detailTransfer.status !== "PENDING" && (
+              <p className="mt-3 text-xs text-muted">Short = sent quantity minus received quantity.</p>
+            )}
           </section>
         </div>
       )}
@@ -1100,7 +1256,6 @@ export function TransferScreen() {
         onDetected={(code) => {
           setItemSearch(code);
           setItemDropdownOpen(true);
-          itemSearchRef.current?.focus();
         }}
         title="Scan transfer item barcode"
       />

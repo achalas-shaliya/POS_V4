@@ -545,6 +545,21 @@ export type InventoryMovementRow = {
   createdByUser?: { id: string; fullName: string } | null;
 };
 
+export type StockMovementRecord = {
+  id: string;
+  movementType: "PURCHASE" | "TRANSFER" | "SALE" | "RETURN" | "ADJUSTMENT";
+  quantity: number;
+  note: string | null;
+  referenceId: string | null;
+  fromType: "WAREHOUSE" | "OUTLET" | null;
+  fromId: string | null;
+  toType: "WAREHOUSE" | "OUTLET" | null;
+  toId: string | null;
+  createdAt: string;
+  item: { id: string; sku: string; name: string };
+  createdByUser: { id: string; fullName: string } | null;
+};
+
 export type CashSummary = {
   registerCount: number;
   totalOpening: number;
@@ -952,6 +967,14 @@ export const api = {
     locationId?: string;
     itemId?: string;
   }) => requestPaginated<InventoryStockRow>("/inventory/stock", { page: 1, limit: 100, ...params }),
+  getStockMovements: (params?: {
+    page?: number;
+    limit?: number;
+    movementType?: StockMovementRecord["movementType"];
+    itemId?: string;
+    fromDate?: string;
+    toDate?: string;
+  }) => requestPaginated<StockMovementRecord>("/inventory/movements", { page: 1, limit: 20, ...params }),
 
   purchaseStock: (payload: {
     warehouseId: string;
@@ -960,6 +983,7 @@ export const api = {
     note?: string;
     tierId?: string;
     unitCost?: number;
+    defaultSellingPrice?: number;
     newTier?: { label: string; sellingPrice: number; discountPrice?: number };
   }) =>
     request<void>("/inventory/purchases", { method: "POST", body: JSON.stringify(payload) }),
