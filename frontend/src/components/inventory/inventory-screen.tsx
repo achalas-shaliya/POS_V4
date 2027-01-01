@@ -3,7 +3,7 @@
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useDeferredValue, useEffect, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   type BrandRecord,
@@ -24,8 +24,7 @@ import { ItemBarcodePrintModal } from "./item-barcode-print-modal";
 import {
   AlertTriangle,
   Award,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
   History,
   Package,
   PackagePlus,
@@ -134,7 +133,17 @@ type TableRow = InventoryStockRow;
 
 const PAGE_SIZE = 15;
 const STOCK_SUGGESTION_LIMIT = 8;
-const RESTOCK_HISTORY_PAGE_SIZE = 20;
+const RESTOCK_HISTORY_PAGE_SIZE = 500;
+
+type RestockHistoryBatch = {
+  id: string;
+  batchId: string | null;
+  createdAt: string;
+  warehouseId: string | null;
+  receivedBy: string | null;
+  totalQuantity: number;
+  movements: StockMovementRecord[];
+};
 
 const generateInternalEan13 = () => {
   const randomDigits = crypto.getRandomValues(new Uint8Array(10));
@@ -244,11 +253,13 @@ export function InventoryScreen() {
   const [restockMode, setRestockMode] = useState<RestockMode>("purchase");
   const [restockView, setRestockView] = useState<RestockView>("batch");
   const [restockHistory, setRestockHistory] = useState<StockMovementRecord[]>([]);
+  const [restockHistoryWarehouses, setRestockHistoryWarehouses] = useState<WarehouseRecord[]>([]);
   const [restockHistoryPage, setRestockHistoryPage] = useState(1);
   const [restockHistoryTotal, setRestockHistoryTotal] = useState(0);
   const [restockHistoryRefreshKey, setRestockHistoryRefreshKey] = useState(0);
   const [restockHistoryLoading, setRestockHistoryLoading] = useState(false);
   const [restockHistoryError, setRestockHistoryError] = useState<string | null>(null);
+  const [expandedRestockBatches, setExpandedRestockBatches] = useState<Set<string>>(new Set());
   // Shared location for purchase batches
   const [sharedLocationId,   setSharedLocationId]   = useState("");
   const [sharedLocationType, setSharedLocationType] = useState<"WAREHOUSE" | "OUTLET">("WAREHOUSE");
@@ -292,13 +303,18 @@ export function InventoryScreen() {
     let active = true;
     setRestockHistoryLoading(true);
     setRestockHistoryError(null);
-    void api.getStockMovements({
-      movementType: "PURCHASE",
-      page: restockHistoryPage,
-      limit: RESTOCK_HISTORY_PAGE_SIZE,
-    }).then((response) => {
+    void Promise.all([
+      api.getStockMovements({
+        movementType: "PURCHASE",
+        page: restockHistoryPage,
+        limit: RESTOCK_HISTORY_PAGE_SIZE,
+      }),
+      api.listWarehouses({ includeInactive: true }),
+    ]).then(([response, warehouseRecords]) => {
       if (!active) return;
-      setRestockHistory(response.data);
+      setRestockHistory((current) => restockHistoryPage === 1 ? response.data : [...current, ...response.data]);
+      setRestockHistoryWarehouses(warehouseRecords);
+      if (restockHistoryPage === 1) setExpandedRestockBatches(new Set());
       setRestockHistoryTotal(response.meta?.total ?? response.data.length);
     }).catch((err) => {
       if (active) {
@@ -309,6 +325,42 @@ export function InventoryScreen() {
     });
     return () => { active = false; };
   }, [sessionKey, activeTab, restockView, restockHistoryPage, restockHistoryRefreshKey]);
+
+  const restockHistoryBatches = useMemo(() => {
+    const batches = new Map<string, RestockHistoryBatch>();
+    for (const movement of restockHistory) {
+      const batchId = movement.referenceId;
+      const id = batchId ? `batch:${batchId}` : `legacy:${movement.id}`;
+      const batch = batches.get(id);
+      if (batch) {
+        batch.movements.push(movement);
+        batch.totalQuantity += movement.quantity;
+        if (new Date(movement.createdAt) > new Date(batch.createdAt)) batch.createdAt = movement.createdAt;
+        continue;
+      }
+      batches.set(id, {
+        id,
+        batchId,
+        createdAt: movement.createdAt,
+        warehouseId: movement.toType === "WAREHOUSE" ? movement.toId : null,
+        receivedBy: movement.createdByUser?.fullName ?? null,
+        totalQuantity: movement.quantity,
+        movements: [movement],
+      });
+    }
+    return Array.from(batches.values()).sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
+  }, [restockHistory]);
+
+  const toggleRestockBatch = (batchId: string) => {
+    setExpandedRestockBatches((current) => {
+      const next = new Set(current);
+      if (next.has(batchId)) next.delete(batchId);
+      else next.add(batchId);
+      return next;
+    });
+  };
 
   const handleBarcodeScan = useCallback((code: string) => {
     setSearch(code);
@@ -915,6 +967,7 @@ export function InventoryScreen() {
     let successCount = 0;
     const errors: string[] = [];
     try {
+      const purchaseBatchId = restockMode === "purchase" ? crypto.randomUUID() : undefined;
       for (const line of bulkLines) {
         const qty = parseInt(line.qty, 10);
         try {
@@ -923,6 +976,7 @@ export function InventoryScreen() {
               warehouseId: sharedLocationId,
               itemId: line.itemId,
               quantity: qty,
+              ...(purchaseBatchId ? { batchId: purchaseBatchId } : {}),
               note: line.note || undefined,
               ...(line.unitCost ? { unitCost: parseFloat(line.unitCost) } : {}),
               ...(line.defaultSellingPrice !== undefined ? { defaultSellingPrice: Number(line.defaultSellingPrice) } : {}),
@@ -978,6 +1032,8 @@ export function InventoryScreen() {
       if (errors.length > 0) {
         setError(errors.join(" · "));
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create restock batch.");
     } finally {
       setRestocking(false);
     }
@@ -2486,11 +2542,16 @@ export function InventoryScreen() {
                     <History className="h-5 w-5 text-brand" aria-hidden="true" />
                     Restocking history
                   </h3>
-                  <p className="mt-1 text-sm text-muted">Previously received stock, newest first.</p>
+                  <p className="mt-1 text-sm text-muted">
+                    Previously received stock, newest first. Older receipts are shown individually because they were not batch-tracked.
+                  </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setRestockHistoryRefreshKey((key) => key + 1)}
+                  onClick={() => {
+                    setRestockHistoryPage(1);
+                    setRestockHistoryRefreshKey((key) => key + 1);
+                  }}
                   disabled={restockHistoryLoading}
                   className="rounded-xl border border-line px-3 py-2 text-sm font-semibold text-ink transition hover:border-brand disabled:opacity-50"
                 >
@@ -2501,77 +2562,93 @@ export function InventoryScreen() {
               {restockHistoryError && (
                 <p role="alert" className="mt-4 text-sm font-medium text-rose-600">{restockHistoryError}</p>
               )}
-              <div className="mt-4 overflow-x-auto rounded-2xl border border-line">
-                <table className="min-w-full divide-y divide-line text-sm">
-                  <thead className="bg-surface text-left text-xs font-semibold uppercase tracking-wide text-muted">
-                    <tr>
-                      <th className="px-4 py-3">Date</th>
-                      <th className="px-4 py-3">Item</th>
-                      <th className="px-4 py-3 text-right">Quantity received</th>
-                      <th className="px-4 py-3">Warehouse</th>
-                      <th className="px-4 py-3">Received by</th>
-                      <th className="px-4 py-3">Note</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line bg-white">
-                    {restockHistoryLoading ? (
-                      <tr>
-                        <td colSpan={6} className="p-4"><LoadingSkeleton variant="list" rows={3} /></td>
-                      </tr>
-                    ) : restockHistory.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="p-6 text-center text-sm text-muted">No restocking history found.</td>
-                      </tr>
-                    ) : restockHistory.map((movement) => (
-                      <tr key={movement.id}>
-                        <td className="whitespace-nowrap px-4 py-3 text-muted">{new Date(movement.createdAt).toLocaleString()}</td>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-ink">{movement.item.name}</p>
-                          <p className="font-mono text-xs text-muted">{movement.item.sku}</p>
-                        </td>
-                        <td className="px-4 py-3 text-right font-semibold text-emerald-700">+{movement.quantity}</td>
-                        <td className="px-4 py-3 text-muted">
-                          {movement.toType === "WAREHOUSE"
-                            ? warehouses.find((warehouse) => warehouse.id === movement.toId)?.name ?? movement.toId
-                            : "—"}
-                        </td>
-                        <td className="px-4 py-3 text-muted">{movement.createdByUser?.fullName ?? "—"}</td>
-                        <td className="max-w-64 px-4 py-3 text-muted">{movement.note || "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="mt-4 space-y-3 xl:min-h-0 xl:flex-1 xl:overflow-y-auto xl:pr-1">
+                {restockHistoryLoading && restockHistory.length === 0 ? (
+                  <LoadingSkeleton variant="list" rows={4} />
+                ) : restockHistoryBatches.length === 0 ? (
+                  <p className="rounded-xl border border-dashed border-line bg-surface p-6 text-center text-sm text-muted">
+                    No restocking history found.
+                  </p>
+                ) : restockHistoryBatches.map((batch) => {
+                  const expanded = expandedRestockBatches.has(batch.id);
+                  const warehouseName = restockHistoryWarehouses.find((warehouse) => warehouse.id === batch.warehouseId)?.name
+                    ?? warehouses.find((warehouse) => warehouse.id === batch.warehouseId)?.name
+                    ?? batch.warehouseId
+                    ?? "—";
+                  return (
+                    <article key={batch.id} className="overflow-hidden rounded-2xl border border-line">
+                      <div className="grid grid-cols-2 items-center gap-x-4 gap-y-3 bg-white p-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_auto]">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-ink">
+                            {batch.batchId ? `Batch ${batch.batchId.slice(0, 8).toUpperCase()}` : "Legacy receipt"}
+                          </p>
+                          <p className="mt-1 text-xs text-muted">{new Date(batch.createdAt).toLocaleString()}</p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted">Warehouse</p>
+                          <p className="mt-0.5 truncate text-sm font-medium text-ink" title={warehouseName}>{warehouseName}</p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted">Items · Total units</p>
+                          <p className="mt-0.5 text-sm font-semibold text-emerald-700">
+                            {batch.movements.length} · +{batch.totalQuantity}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-xs text-muted">Received by</p>
+                          <p className="mt-0.5 truncate text-sm font-medium text-ink" title={batch.receivedBy ?? "—"}>{batch.receivedBy ?? "—"}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleRestockBatch(batch.id)}
+                          aria-expanded={expanded}
+                          className="inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg border border-line px-3 py-2 text-sm font-semibold text-ink hover:border-brand"
+                        >
+                          {expanded ? "Hide items" : "View items"}
+                          <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
+                        </button>
+                      </div>
+                      {expanded && (
+                        <div className="border-t border-line bg-surface p-4">
+                          <div className="space-y-2">
+                            {batch.movements.map((movement) => (
+                              <div key={movement.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl border border-line bg-white px-3 py-2.5">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-semibold text-ink">{movement.item.name}</p>
+                                  <p className="font-mono text-xs text-muted">{movement.item.sku}</p>
+                                </div>
+                                <p className="rounded-full bg-emerald-50 px-2.5 py-1 text-sm font-semibold text-emerald-700">+{movement.quantity}</p>
+                                {movement.note && <p className="col-span-2 break-words text-xs text-muted">{movement.note}</p>}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
 
-              <div className="mt-4 flex items-center justify-between gap-3">
+              <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-muted">
-                  {restockHistoryTotal === 0
-                    ? "0 records"
-                    : `${(restockHistoryPage - 1) * RESTOCK_HISTORY_PAGE_SIZE + 1}–${Math.min(
-                        restockHistoryPage * RESTOCK_HISTORY_PAGE_SIZE,
-                        restockHistoryTotal,
-                      )} of ${restockHistoryTotal} records`}
+                  Showing {restockHistoryBatches.length} batches ({restockHistory.length} of {restockHistoryTotal} item receipts)
                 </p>
-                <div className="flex gap-2">
+                {restockHistory.length < restockHistoryTotal && (
                   <button
                     type="button"
-                    onClick={() => setRestockHistoryPage((page) => Math.max(1, page - 1))}
-                    disabled={restockHistoryLoading || restockHistoryPage === 1}
-                    className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-40"
+                    onClick={() => {
+                      if (restockHistoryError) {
+                        setRestockHistoryRefreshKey((key) => key + 1);
+                      } else {
+                        setRestockHistoryPage((page) => page + 1);
+                      }
+                    }}
+                    disabled={restockHistoryLoading}
+                    className="rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-40"
                   >
-                    <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    Previous
+                    {restockHistoryLoading ? "Loading…" : restockHistoryError ? "Retry loading" : "Load older history"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setRestockHistoryPage((page) => page + 1)}
-                    disabled={restockHistoryLoading || restockHistoryPage * RESTOCK_HISTORY_PAGE_SIZE >= restockHistoryTotal}
-                    className="inline-flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-sm font-semibold disabled:opacity-40"
-                  >
-                    Next
-                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
+                )}
               </div>
             </section>
           )}

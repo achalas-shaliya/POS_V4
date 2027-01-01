@@ -980,6 +980,7 @@ export const api = {
     warehouseId: string;
     itemId: string;
     quantity: number;
+    batchId?: string;
     note?: string;
     tierId?: string;
     unitCost?: number;

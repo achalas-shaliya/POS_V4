@@ -89,6 +89,7 @@ export const purchaseStockSchema = z.object({
   warehouseId: z.string().uuid(),
   itemId: z.string().uuid(),
   quantity: z.number().int().positive(),
+  batchId: z.string().uuid().optional(),
   note: z.string().max(500).optional(),
   // Tier support: supply exactly one of tierId OR newTier (or neither for tier-less restock)
   tierId: z.string().uuid().optional(),
