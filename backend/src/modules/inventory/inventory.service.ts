@@ -130,6 +130,7 @@ export const listItems = async (input: ListItemsInput) => {
   const [data, total] = await repo.listItems(skip, take, {
     search,
     type: input.type,
+    excludeServices: input.excludeServices,
     categoryId: input.categoryId,
     brandId: input.brandId,
     isActive: input.isActive,

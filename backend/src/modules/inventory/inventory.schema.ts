@@ -22,6 +22,7 @@ export const updateItemSchema = createItemSchema.partial();
 
 export const listItemsSchema = paginationSchema.extend({
   type: z.enum(['ACCESSORY', 'SPARE_PART', 'TOOL', 'SERVICE']).optional(),
+  excludeServices: z.enum(['true', 'false']).transform((value) => value === 'true').optional(),
   categoryId: z.string().uuid().optional(),
   brandId: z.string().uuid().optional(),
   isActive: z.coerce.boolean().optional(),

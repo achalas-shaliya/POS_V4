@@ -994,7 +994,7 @@ export const api = {
     request<void>("/inventory/transfers", { method: "POST", body: JSON.stringify(payload) }),
   setMinStock: (payload: { locationType: "WAREHOUSE" | "OUTLET"; locationId: string; itemId: string; minQuantity: number }) =>
     request<void>("/inventory/min-stock", { method: "PATCH", body: JSON.stringify(payload) }),
-  listItems: (params?: { page?: number; limit?: number; search?: string; type?: "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE"; isActive?: boolean }) =>
+  listItems: (params?: { page?: number; limit?: number; search?: string; type?: "ACCESSORY" | "SPARE_PART" | "TOOL" | "SERVICE"; isActive?: boolean; excludeServices?: boolean }) =>
     requestPaginated<ItemRecord>("/inventory/items", { page: 1, limit: 100, ...params }),
 
   // ---------------------------------------------------------------------------

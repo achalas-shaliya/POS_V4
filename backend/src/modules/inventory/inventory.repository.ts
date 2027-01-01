@@ -53,6 +53,7 @@ export const listItems = async (
   filters: {
     search?: string;
     type?: 'ACCESSORY' | 'SPARE_PART' | 'TOOL' | 'SERVICE';
+    excludeServices?: boolean;
     categoryId?: string;
     brandId?: string;
     isActive?: boolean;
@@ -61,6 +62,7 @@ export const listItems = async (
   const where: Prisma.ItemWhereInput = {
     ...(filters.isActive !== undefined && { isActive: filters.isActive }),
     ...(filters.type && { type: filters.type }),
+    ...(filters.excludeServices && { NOT: { type: ItemType.SERVICE } }),
     ...(filters.categoryId && { categoryId: filters.categoryId }),
     ...(filters.brandId && { brandId: filters.brandId }),
     ...(filters.search && {
@@ -73,7 +75,7 @@ export const listItems = async (
   };
 
   return prisma.$transaction([
-    prisma.item.findMany({ where, skip, take, include: ITEM_BASE_INCLUDE, orderBy: { name: 'asc' } }),
+    prisma.item.findMany({ where, skip, take, include: ITEM_BASE_INCLUDE, orderBy: [{ name: 'asc' }, { id: 'asc' }] }),
     prisma.item.count({ where }),
   ]);
 };
@@ -207,7 +209,7 @@ export const getWarehouseStock = (
       skip,
       take,
       include: { item: { include: ITEM_BASE_INCLUDE } },
-      orderBy: { item: { name: 'asc' } },
+      orderBy: [{ item: { name: 'asc' } }, { id: 'asc' }],
     }),
     prisma.warehouseStock.count({ where }),
   ]);
@@ -273,7 +275,7 @@ export const getOutletStock = (
       skip,
       take,
       include: { item: { include: ITEM_BASE_INCLUDE } },
-      orderBy: { item: { name: 'asc' } },
+      orderBy: [{ item: { name: 'asc' } }, { id: 'asc' }],
     }),
     prisma.outletStock.count({ where }),
   ]);

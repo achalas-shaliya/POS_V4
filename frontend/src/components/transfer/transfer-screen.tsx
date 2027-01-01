@@ -2,7 +2,7 @@
 
 import { LoadingSpinner } from "@/components/shared/loading-spinner";
 import { LoadingSkeleton } from "@/components/shared/loading-skeleton";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, History, MapPin, Package, Plus, X } from "lucide-react";
 import {
   api,
@@ -16,6 +16,7 @@ import { CameraBarcodeScannerModal } from "@/components/pos/camera-barcode-scann
 import { BarcodeIconButton } from "@/components/shared/barcode-icon-button";
 import { useBarcodeScanner } from "@/lib/use-barcode-scanner";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
+import { loadAllPages } from "@/lib/load-all-pages";
 
 type LocationType = "WAREHOUSE" | "OUTLET";
 
@@ -104,9 +105,14 @@ export function TransferScreen() {
   const [note, setNote] = useState("");
 
   // ── Item picker ──────────────────────────────────────────────────────────
-  const [pickerItemId, setPickerItemId] = useState("");
+  const [selectedPickerItem, setSelectedPickerItem] = useState<ItemRecord | null>(null);
   const [pickerQty, setPickerQty] = useState("1");
   const [itemSearch, setItemSearch] = useState("");
+  const [itemPage, setItemPage] = useState(1);
+  const [itemTotalPages, setItemTotalPages] = useState(0);
+  const [itemLoading, setItemLoading] = useState(false);
+  const [itemLoadFailed, setItemLoadFailed] = useState(false);
+  const [itemRefreshKey, setItemRefreshKey] = useState(0);
   const [itemDropdownOpen, setItemDropdownOpen] = useState(false);
   const itemComboRef = useRef<HTMLDivElement>(null);
   const itemSearchRef = useRef<HTMLInputElement>(null);
@@ -117,6 +123,7 @@ export function TransferScreen() {
     targetRef: itemSearchRef,
     onScan: (code) => {
       setItemSearch(code);
+      setItemPage(1);
       setItemDropdownOpen(true);
     },
   });
@@ -133,6 +140,7 @@ export function TransferScreen() {
   const [activeTab, setActiveTab] = useState<"create" | "history">("history");
   const [recentRestock, setRecentRestock] = useState<RecentRestockSummary | null>(null);
   const [recentRestockStock, setRecentRestockStock] = useState<Map<string, number>>(new Map());
+  const [recentRestockItems, setRecentRestockItems] = useState<Map<string, ItemRecord>>(new Map());
   const [recentRestockTiers, setRecentRestockTiers] = useState<Map<string, PriceTierRecord[]>>(new Map());
   const [recentRestockLoading, setRecentRestockLoading] = useState(false);
   const [receiveDraft, setReceiveDraft] = useState<ReceiveDraft | null>(null);
@@ -149,9 +157,7 @@ export function TransferScreen() {
         setDetailTransfer((current) => current ? data.find((transfer) => transfer.id === current.id) ?? current : null);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh transfers"));
-    void api.listItems({ page: 1, limit: 500, isActive: true })
-      .then(({ data }) => setItems(data.filter((item) => item.type !== "SERVICE")))
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to refresh items"));
+    setItemRefreshKey((current) => current + 1);
   });
 
   // ── Bootstrap ────────────────────────────────────────────────────────────
@@ -162,16 +168,13 @@ export function TransferScreen() {
     }
     const load = async () => {
       try {
-        const [warehouseData, outletData, itemData, { data: transferData }] = await Promise.all([
+        const [warehouseData, outletData, { data: transferData }] = await Promise.all([
           api.listWarehouses(),
           api.listOutlets(),
-          api.listItems({ page: 1, limit: 500, isActive: true }),
           api.listTransfers({ page: 1, limit: 100 }),
         ]);
         setWarehouses(warehouseData);
         setOutlets(outletData);
-        const stockItems = itemData.data.filter((item) => item.type !== "SERVICE");
-        setItems(stockItems);
         setTransfers(transferData);
 
         const initialFromType: LocationType = warehouseData.length > 0 ? "WAREHOUSE" : "OUTLET";
@@ -189,7 +192,6 @@ export function TransferScreen() {
         setFromId(initialFromId);
         setToType(initialToType);
         setToId(initialToId);
-        setPickerItemId(stockItems[0]?.id ?? "");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Failed to load transfer data");
       } finally {
@@ -198,6 +200,42 @@ export function TransferScreen() {
     };
     void load();
   }, [sessionKey]);
+
+  useEffect(() => {
+    if (!sessionKey) return;
+    let active = true;
+    setItemLoading(true);
+    setItemLoadFailed(false);
+    const timer = setTimeout(() => {
+      void api.listItems({
+        page: itemPage,
+        limit: 100,
+        search: itemSearch.trim() || undefined,
+        isActive: true,
+        excludeServices: true,
+      }).then(({ data, meta }) => {
+        if (!active) return;
+        if (!meta) throw new Error("Missing item pagination metadata.");
+        if (itemPage > Math.max(1, meta.totalPages)) {
+          setItemPage(Math.max(1, meta.totalPages));
+          return;
+        }
+        setItems(data);
+        setItemTotalPages(meta.totalPages);
+        setSelectedPickerItem((current) => current ?? data[0] ?? null);
+      }).catch((err) => {
+        if (active) {
+          setItems([]);
+          setItemTotalPages(0);
+          setItemLoadFailed(true);
+          setError(err instanceof Error ? err.message : "Failed to load items");
+        }
+      }).finally(() => {
+        if (active) setItemLoading(false);
+      });
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [sessionKey, itemSearch, itemPage, itemRefreshKey]);
 
   useEffect(() => {
     const shouldOpenTransferCreator = sessionStorage.getItem("pos-open-transfer-create") === "true";
@@ -226,8 +264,8 @@ export function TransferScreen() {
     setRecentRestockLoading(true);
     const loadRecentRestockDetails = async () => {
       try {
-        const [stockResponse, tiersByItem] = await Promise.all([
-          api.getWarehouseStock(recentRestock.warehouseId, { page: 1, limit: 500 }),
+        const [stockRows, tiersByItem] = await Promise.all([
+          loadAllPages((page) => api.getWarehouseStock(recentRestock.warehouseId, { page, limit: 500 })),
           Promise.all(recentRestock.items.map(async ({ itemId }) => [
             itemId,
             await api.listPriceTiers(itemId, true),
@@ -235,8 +273,13 @@ export function TransferScreen() {
         ]);
         if (!active) return;
         const quantityByItem = new Map<string, number>();
-        for (const row of stockResponse.data) quantityByItem.set(row.item.id, row.quantity);
+        const itemsById = new Map<string, ItemRecord>();
+        for (const row of stockRows) {
+          quantityByItem.set(row.item.id, row.quantity);
+          itemsById.set(row.item.id, row.item);
+        }
         setRecentRestockStock(quantityByItem);
+        setRecentRestockItems(itemsById);
         setRecentRestockTiers(new Map(tiersByItem));
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : "Failed to load purchased stock details");
@@ -255,20 +298,6 @@ export function TransferScreen() {
     if (canCreateTransfer) setActiveTab("create");
   }, [recentRestock, warehouses, canCreateTransfer]);
 
-  const filteredItems = useMemo(
-    () => {
-      const query = itemSearch.trim().toLowerCase();
-      return query
-        ? items.filter((item) =>
-            item.name.toLowerCase().includes(query) ||
-            item.sku.toLowerCase().includes(query) ||
-            item.barcode?.toLowerCase().includes(query),
-          )
-        : items;
-    },
-    [items, itemSearch],
-  );
-  const selectedPickerItem = items.find((item) => item.id === pickerItemId);
   const alreadyInBasket = selectedPickerItem
     ? basket.find((line) => line.itemId === selectedPickerItem.id)?.quantity ?? 0
     : 0;
@@ -301,11 +330,11 @@ export function TransferScreen() {
     setSourceStockLoading(true);
     const loadSourceStock = async () => {
       try {
-        const response = fromType === "WAREHOUSE"
-          ? await api.getWarehouseStock(fromId, { page: 1, limit: 500 })
-          : await api.getOutletStock(fromId, { page: 1, limit: 500 });
+        const rows = await loadAllPages((page) => fromType === "WAREHOUSE"
+          ? api.getWarehouseStock(fromId, { page, limit: 500 })
+          : api.getOutletStock(fromId, { page, limit: 500 }));
         const stock = new Map<string, number>();
-        for (const row of response.data) {
+        for (const row of rows) {
           stock.set(row.item.id, (stock.get(row.item.id) ?? 0) + row.quantity);
         }
         if (active) setSourceStock(stock);
@@ -628,6 +657,7 @@ export function TransferScreen() {
                 sessionStorage.removeItem("pos-recent-restock");
                 setRecentRestock(null);
                 setRecentRestockStock(new Map());
+                setRecentRestockItems(new Map());
                 setRecentRestockTiers(new Map());
               }}
               className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-muted hover:text-ink"
@@ -640,7 +670,7 @@ export function TransferScreen() {
           ) : (
             <div className="mt-4 grid gap-3 lg:grid-cols-2">
               {recentRestock.items.map((line) => {
-                const item = items.find((entry) => entry.id === line.itemId);
+                const item = recentRestockItems.get(line.itemId);
                 const availableTiers = (recentRestockTiers.get(line.itemId) ?? [])
                   .filter((tier) => tier.isActive && tier.quantity > 0);
                 return (
@@ -763,8 +793,8 @@ export function TransferScreen() {
                       type="text"
                       placeholder="Search name, SKU, or barcode"
                       value={itemDropdownOpen ? itemSearch : (selectedPickerItem?.name ?? "")}
-                      onFocus={() => { setItemSearch(""); setItemDropdownOpen(true); }}
-                      onChange={(event) => { setItemSearch(event.target.value); setItemDropdownOpen(true); }}
+                      onFocus={() => { setItemSearch(""); setItemPage(1); setItemDropdownOpen(true); }}
+                      onChange={(event) => { setItemSearch(event.target.value); setItemPage(1); setItemDropdownOpen(true); }}
                       className="w-full rounded-xl border border-line bg-surface py-2.5 pl-3 pr-11 text-sm outline-none"
                     />
                     <div className="absolute right-1.5 top-1/2 -translate-y-1/2">
@@ -783,31 +813,44 @@ export function TransferScreen() {
                           : "Select a source location first"}
                     </p>
                   )}
-                  {itemDropdownOpen && filteredItems.length > 0 && (
-                    <ul className="absolute z-50 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-line bg-white shadow-lg">
-                      {filteredItems.map((item) => {
-                        const available = sourceStock.get(item.id) ?? 0;
-                        return (
-                          <li
-                            key={item.id}
-                            onMouseDown={() => {
-                              setPickerItemId(item.id);
-                              setItemSearch("");
-                              setItemDropdownOpen(false);
-                            }}
-                            className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-accent hover:text-white"
-                          >
-                            <span className="min-w-0 truncate">
-                              <span className="font-medium">{item.name}</span>
-                              <span className="ml-2 text-xs opacity-70">{item.sku}</span>
-                            </span>
-                            {fromId && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs">{available}</span>}
-                          </li>
-                        );
-                      })}
-                    </ul>
+                  {itemDropdownOpen && !itemLoading && !itemLoadFailed && items.length > 0 && (
+                    <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white shadow-lg">
+                      <ul className="max-h-56 overflow-y-auto">
+                        {items.map((item) => {
+                          const available = sourceStock.get(item.id) ?? 0;
+                          return (
+                            <li
+                              key={item.id}
+                              onMouseDown={() => {
+                                setSelectedPickerItem(item);
+                                setItemSearch("");
+                                setItemPage(1);
+                                setItemDropdownOpen(false);
+                              }}
+                              className="flex cursor-pointer items-center justify-between gap-2 px-3 py-2 text-sm hover:bg-accent hover:text-white"
+                            >
+                              <span className="min-w-0 truncate">
+                                <span className="font-medium">{item.name}</span>
+                                <span className="ml-2 text-xs opacity-70">{item.sku}</span>
+                              </span>
+                              {fromId && <span className="shrink-0 rounded-full bg-surface px-2 py-0.5 text-xs">{available}</span>}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {itemTotalPages > 1 && (
+                        <div className="flex items-center justify-between border-t border-line px-3 py-2 text-xs">
+                          <button type="button" disabled={itemPage <= 1} onClick={() => setItemPage((page) => page - 1)} className="disabled:opacity-40">Previous</button>
+                          <span>Page {itemPage} of {itemTotalPages}</span>
+                          <button type="button" disabled={itemPage >= itemTotalPages} onClick={() => setItemPage((page) => page + 1)} className="disabled:opacity-40">Next</button>
+                        </div>
+                      )}
+                    </div>
                   )}
-                  {itemDropdownOpen && !loading && filteredItems.length === 0 && (
+                  {itemDropdownOpen && itemLoading && (
+                    <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">Loading items…</div>
+                  )}
+                  {itemDropdownOpen && !itemLoading && !itemLoadFailed && !loading && items.length === 0 && (
                     <div className="absolute z-50 mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-sm text-muted shadow-lg">
                       No items found
                     </div>
@@ -1270,6 +1313,7 @@ export function TransferScreen() {
         onClose={() => setCameraScannerOpen(false)}
         onDetected={(code) => {
           setItemSearch(code);
+          setItemPage(1);
           setItemDropdownOpen(true);
         }}
         title="Scan transfer item barcode"
